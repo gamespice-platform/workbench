@@ -1,4 +1,4 @@
-[![Workbench - GameSpice addon](docs/banner.png)](https://moddingcommunity.com/a/109-gs-workbench)
+[![Workbench - GameSpice addon](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/banner.png)](https://moddingcommunity.com/a/109-gs-workbench)
 
 Live-edit profiles on a running game. A JSON API over `GSProfileRuntime`, an in-game window, and an off-by-default loopback web page. Tune values while playing, then export only what you changed.
 
@@ -8,28 +8,28 @@ This is a GameSpice addon, MIT licensed and built with Claude Code, with a headl
 
 The in-game window: pick a profile on the left, drag a value, and the change is live at once. Rows you changed are marked, **Apply** and **Revert** wait at the bottom, and **Save to server** writes the open profile.
 
-![The in-game workbench editing an NPC profile](docs/workbench-ingame-dark.png)
+![The in-game workbench editing an NPC profile](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-ingame-dark.png)
 
 **Import** takes an export bundle, an export folder or a zip from somebody else's tuning session. It goes through the same checks as any edit, and the button stays lit while the drawer is open.
 
-![The Import drawer](docs/workbench-menu-import.png)
+![The Import drawer](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-menu-import.png)
 
 **Make wearable** publishes a GLB as a wearable with a creator token. The site validates and moderates; the form only pre-checks the fields.
 
-![The Make wearable drawer](docs/workbench-menu-wearable.png)
+![The Make wearable drawer](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-menu-wearable.png)
 
 With nothing loaded the window says so and points at Import, instead of showing a blank editor.
 
-![The empty state](docs/workbench-menu-empty.png)
+![The empty state](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-menu-empty.png)
 
 Spawn authoring is point and click in the game's own view: click to add or select a point, Q/E turn it, T sets the team, F places a flag stand.
 
-![The spawn editor gizmos](docs/spawn-editor.png)
+![The spawn editor gizmos](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/spawn-editor.png)
 
 The off-by-default web page edits the same profiles from a browser, on desktop and on a phone:
 
-![The web page on desktop](docs/workbench-desktop-dark.png)
-![The web page on a phone](docs/workbench-phone-light.png)
+![The web page on desktop](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-desktop-dark.png)
+![The web page on a phone](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-phone-light.png)
 
 The screenshots are rendered on a real GPU by `tools/menu_shot.gd`, `tools/panel_shot.gd` and `tools/spawn_shot.gd` and are refreshed whenever the look changes.
 
