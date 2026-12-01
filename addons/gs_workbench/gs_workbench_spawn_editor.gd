@@ -11,6 +11,7 @@ const TEAM_COLORS := [Color(0.95, 0.95, 0.95), Color(0.9, 0.25, 0.25), Color(0.2
 const KIND_FLAG := "flag"
 const MAX_TEAMS := 8
 const KIND_WEAPON := "weapon_spawn"
+const KIND_ZONE := "map_zone"
 
 signal changed(id: String)
 signal selected_changed(id: String)
@@ -26,6 +27,12 @@ var profile_kind := KIND
 var weapon_ids: Array = []
 ## The weapon a click places in weapon mode; [ and ] step through [member weapon_ids].
 var place_weapon := ""
+## Zone names Z lets you place (a game's own vocabulary); empty keeps zones off.
+var zone_ids: Array = []
+## The zone a click places in zone mode; [ and ] step through [member zone_ids].
+var place_zone := ""
+## The extent of a placed zone; - and = shrink and grow it (and the selected zone).
+var place_size := Vector3(4.0, 3.0, 4.0)
 ## (from: Vector3, dir: Vector3) -> Dictionary {position, normal} or {}; the game supplies its physics ray.
 var ray_fn: Callable
 var camera: Camera3D
@@ -102,6 +109,10 @@ func _add(pos: Vector3, yaw: float, team: String, kind: String) -> String:
 		if place_weapon.is_empty():
 			return ""
 		entry = {"pos": _vec(pos), "yaw": yaw, "weapon": place_weapon, "enabled": true, "respawn_sec": 20.0}
+	elif profile_kind == KIND_ZONE:
+		if place_zone.is_empty():
+			return ""
+		entry = {"pos": _vec(pos), "yaw": yaw, "zone": place_zone, "size": _vec(place_size), "number": 0.0, "track": 0, "enabled": true}
 	elif kind != "":
 		entry["kind"] = kind
 	if not _write(id, entry).ok:
@@ -253,6 +264,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _tool_key(code: Key) -> void:
 	if code == KEY_W and not weapon_ids.is_empty():
 		set_profile_kind(KIND if profile_kind == KIND_WEAPON else KIND_WEAPON)
+	elif code == KEY_Z and not zone_ids.is_empty():
+		set_profile_kind(KIND if profile_kind == KIND_ZONE else KIND_ZONE)
+	elif profile_kind == KIND_ZONE:
+		_zone_key(code)
 	elif profile_kind == KIND_WEAPON:
 		_weapon_key(code)
 	elif code == KEY_F:
@@ -266,11 +281,13 @@ func _tool_key(code: Key) -> void:
 
 ## Switches between player spawns and map weapons; the host reloads the points through [signal profile_kind_changed].
 func set_profile_kind(kind: String) -> void:
-	if kind == profile_kind or (kind == KIND_WEAPON and weapon_ids.is_empty()):
+	if kind == profile_kind or (kind == KIND_WEAPON and weapon_ids.is_empty()) or (kind == KIND_ZONE and zone_ids.is_empty()):
 		return
 	profile_kind = kind
 	if kind == KIND_WEAPON and place_weapon.is_empty():
 		place_weapon = str(weapon_ids[0])
+	if kind == KIND_ZONE and place_zone.is_empty():
+		place_zone = str(zone_ids[0])
 	select("")
 	profile_kind_changed.emit(kind)
 
@@ -280,6 +297,23 @@ func _weapon_key(code: Key) -> void:
 	var step := -1 if code == KEY_BRACKETLEFT else (1 if code == KEY_BRACKETRIGHT else 0)
 	if step != 0 and not weapon_ids.is_empty():
 		place_weapon = str(weapon_ids[posmod(weapon_ids.find(place_weapon) + step, weapon_ids.size())])
+
+
+## [ and ] step the zone a click places; - and = resize what a click places, and the selected zone.
+func _zone_key(code: Key) -> void:
+	var step := -1 if code == KEY_BRACKETLEFT else (1 if code == KEY_BRACKETRIGHT else 0)
+	if step != 0:
+		place_zone = str(zone_ids[posmod(zone_ids.find(place_zone) + step, zone_ids.size())])
+		if points.has(selected):
+			edit(selected, "zone", place_zone)
+		return
+	var grow := 1.0 if code == KEY_EQUAL else (-1.0 if code == KEY_MINUS else 0.0)
+	if grow == 0.0:
+		return
+	place_size = (place_size + Vector3.ONE * grow).max(Vector3.ONE)
+	if points.has(selected):
+		var cur: Array = (points[selected] as Dictionary).get("size", _vec(place_size))
+		edit(selected, "size", _vec((Vector3(float(cur[0]), float(cur[1]), float(cur[2])) + Vector3.ONE * grow).max(Vector3.ONE)))
 
 
 func _key(code: Key) -> void:
@@ -357,6 +391,9 @@ func _gizmo(id: String, e: Dictionary) -> Node3D:
 	if profile_kind == KIND_WEAPON:
 		_weapon_gizmo(root, e, color, sel)
 		return root
+	if profile_kind == KIND_ZONE:
+		_zone_gizmo(root, e, sel)
+		return root
 	var body := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.35
@@ -426,6 +463,25 @@ func _weapon_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void
 	label.text = str(e.get("weapon", ""))
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position.y = 0.7
+	label.pixel_size = 0.004
+	root.add_child(label)
+
+
+## A zone: a translucent box of its extent with its name above.
+func _zone_gizmo(root: Node3D, e: Dictionary, sel: bool) -> void:
+	var sz: Array = e.get("size", _vec(place_size))
+	var box := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
+	box.mesh = mesh
+	box.position.y = mesh.size.y / 2.0
+	var on := bool(e.get("enabled", true))
+	box.material_override = _mat(Color.YELLOW if sel else Color(0.2, 0.8, 0.9), 0.3 if on else 0.1)
+	root.add_child(box)
+	var label := Label3D.new()
+	label.text = str(e.get("zone", ""))
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position.y = mesh.size.y + 0.4
 	label.pixel_size = 0.004
 	root.add_child(label)
 
