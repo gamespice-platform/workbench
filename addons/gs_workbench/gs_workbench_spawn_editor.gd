@@ -10,13 +10,22 @@ const PICK_RADIUS := 1.2
 const TEAM_COLORS := [Color(0.95, 0.95, 0.95), Color(0.9, 0.25, 0.25), Color(0.25, 0.45, 0.95), Color(0.3, 0.8, 0.35), Color(0.95, 0.8, 0.2), Color(0.8, 0.35, 0.9), Color(0.2, 0.85, 0.85), Color(0.95, 0.55, 0.2), Color(0.6, 0.6, 0.6)]
 const KIND_FLAG := "flag"
 const MAX_TEAMS := 8
+const KIND_WEAPON := "weapon_spawn"
 
 signal changed(id: String)
 signal selected_changed(id: String)
+## The profile kind being edited changed (W): the host reloads the points shown.
+signal profile_kind_changed(kind: String)
 
 var api: GSWorkbenchApi
 var actor: Variant
 var map_id := ""
+## The profile kind written: "spawn" (player spawns and flags) or "weapon_spawn" (a weapon that respawns on the map).
+var profile_kind := KIND
+## Weapon ids W lets you place; empty keeps the editor on player spawns.
+var weapon_ids: Array = []
+## The weapon a click places in weapon mode; [ and ] step through [member weapon_ids].
+var place_weapon := ""
 ## (from: Vector3, dir: Vector3) -> Dictionary {position, normal} or {}; the game supplies its physics ray.
 var ray_fn: Callable
 var camera: Camera3D
@@ -89,7 +98,11 @@ func _add(pos: Vector3, yaw: float, team: String, kind: String) -> String:
 		_next += 1
 		id = "auth_%d" % _next
 	var entry := {"pos": _vec(pos), "yaw": yaw, "team": team, "enabled": true, "weight": 1.0, "tags": []}
-	if kind != "":
+	if profile_kind == KIND_WEAPON:
+		if place_weapon.is_empty():
+			return ""
+		entry = {"pos": _vec(pos), "yaw": yaw, "weapon": place_weapon, "enabled": true, "respawn_sec": 20.0}
+	elif kind != "":
 		entry["kind"] = kind
 	if not _write(id, entry).ok:
 		return ""
@@ -238,13 +251,35 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Keys that choose what the next click places: F toggles player spawn and flag stand, 1..8 pick the team, 0 a random spawn.
 func _tool_key(code: Key) -> void:
-	if code == KEY_F:
+	if code == KEY_W and not weapon_ids.is_empty():
+		set_profile_kind(KIND if profile_kind == KIND_WEAPON else KIND_WEAPON)
+	elif profile_kind == KIND_WEAPON:
+		_weapon_key(code)
+	elif code == KEY_F:
 		place_kind = "" if place_kind == KIND_FLAG else KIND_FLAG
 	elif code == KEY_0:
 		spawn_team = 0
 	elif code >= KEY_1 and code <= KEY_8 and code - KEY_1 + 1 <= team_count:
 		place_team = code - KEY_1 + 1
 		spawn_team = place_team
+
+
+## Switches between player spawns and map weapons; the host reloads the points through [signal profile_kind_changed].
+func set_profile_kind(kind: String) -> void:
+	if kind == profile_kind or (kind == KIND_WEAPON and weapon_ids.is_empty()):
+		return
+	profile_kind = kind
+	if kind == KIND_WEAPON and place_weapon.is_empty():
+		place_weapon = str(weapon_ids[0])
+	select("")
+	profile_kind_changed.emit(kind)
+
+
+## [ and ] step the weapon a click places.
+func _weapon_key(code: Key) -> void:
+	var step := -1 if code == KEY_BRACKETLEFT else (1 if code == KEY_BRACKETRIGHT else 0)
+	if step != 0 and not weapon_ids.is_empty():
+		place_weapon = str(weapon_ids[posmod(weapon_ids.find(place_weapon) + step, weapon_ids.size())])
 
 
 func _key(code: Key) -> void:
@@ -283,17 +318,17 @@ func _key(code: Key) -> void:
 func _write(id: String, entry: Dictionary) -> GSResult:
 	if api == null:
 		return GSResult.fail(GSError.CODE_INVALID, "no api")
-	var listed := api.handle(actor, {"op": "list", "kind": KIND})
+	var listed := api.handle(actor, {"op": "list", "kind": profile_kind})
 	if not listed.ok:
 		return listed
 	if not (listed.value["ids"] as Array).has(map_id):
-		var made := api.handle(actor, {"op": "add", "kind": KIND, "id": map_id, "key": "", "value": {}})
+		var made := api.handle(actor, {"op": "add", "kind": profile_kind, "id": map_id, "key": "", "value": {}})
 		if not made.ok:
 			return made
-	var res := api.handle(actor, {"op": "set", "kind": KIND, "id": map_id, "key": "points.%s" % id, "value": entry})
+	var res := api.handle(actor, {"op": "set", "kind": profile_kind, "id": map_id, "key": "points.%s" % id, "value": entry})
 	if not res.ok:
 		return res
-	var saved := api.handle(actor, {"op": "save", "kind": KIND, "id": map_id, "key": "", "value": null})
+	var saved := api.handle(actor, {"op": "save", "kind": profile_kind, "id": map_id, "key": "", "value": null})
 	if saved.ok:
 		changed.emit(id)
 	return saved
@@ -318,6 +353,9 @@ func _gizmo(id: String, e: Dictionary) -> Node3D:
 	var sel := id == selected
 	if str(e.get("kind", "")) == KIND_FLAG:
 		_flag_gizmo(root, e, color, sel)
+		return root
+	if profile_kind == KIND_WEAPON:
+		_weapon_gizmo(root, e, color, sel)
 		return root
 	var body := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
@@ -373,6 +411,23 @@ func _flag_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void:
 	base.position.y = 0.05
 	base.material_override = _mat(Color.YELLOW if sel else color, 1.0)
 	root.add_child(base)
+
+
+## A weapon point: a flat plinth with the weapon's id above it.
+func _weapon_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void:
+	var plinth := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.9, 0.12, 0.35)
+	plinth.mesh = box
+	plinth.position.y = 0.3
+	plinth.material_override = _mat(Color.YELLOW if sel else Color(0.95, 0.6, 0.15), 0.9 if bool(e.get("enabled", true)) else 0.25)
+	root.add_child(plinth)
+	var label := Label3D.new()
+	label.text = str(e.get("weapon", ""))
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position.y = 0.7
+	label.pixel_size = 0.004
+	root.add_child(label)
 
 
 func _color(e: Dictionary) -> Color:
