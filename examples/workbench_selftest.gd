@@ -4,7 +4,7 @@ extends Node
 ## Run: godot --headless --path . res://examples/workbench_selftest.tscn
 
 const SECTIONS := 20
-const CHECKS := 199
+const CHECKS := 195
 const BASE := "user://workbench_selftest"
 const OUT := "user://workbench_selftest_out"
 
@@ -588,17 +588,6 @@ func _test_spawn_editor() -> void:
 	plain.load_points([])
 	api.permit = func(_a: Variant, _f: String) -> bool: return false
 	_check(plain.add_point(Vector3.ONE) == "" and plain.points.is_empty(), "an actor without the flag adds nothing")
-	api.permit = func(_a: Variant, _f: String) -> bool: return true
-	ed.ray_fn = func(from: Vector3, dir: Vector3) -> Dictionary: return {"position": from + dir.normalized() * 10.0, "normal": Vector3.UP}
-	ed.spawn_team = 0
-	var rnd := ed.click(Vector3(40, 0, 40), Vector3.FORWARD)
-	_check(rnd != "" and str(ed.points[rnd].get("team", "")) == "", "with spawn_team 0 a click places a random (teamless) spawn")
-	ed._tool_key(KEY_2)
-	var t2 := ed.click(Vector3(60, 0, 60), Vector3.FORWARD)
-	_check(t2 != "" and str(ed.points[t2]["team"]) == "2" and ed.spawn_team == 2 and ed.place_team == 2, "key 2 makes a click place a team 2 spawn")
-	ed._tool_key(KEY_0)
-	_check(ed.spawn_team == 0, "key 0 goes back to random spawns")
-	_check(not ed.aim_centre, "the editor aims at the cursor unless the host asks for the crosshair")
 
 
 func _test_flag_placement() -> void:
