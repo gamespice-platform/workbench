@@ -4,7 +4,7 @@ extends Node
 ## Run: godot --headless --path . res://examples/workbench_selftest.tscn
 
 const SECTIONS := 20
-const CHECKS := 187
+const CHECKS := 195
 const BASE := "user://workbench_selftest"
 const OUT := "user://workbench_selftest_out"
 
@@ -571,6 +571,15 @@ func _test_spawn_editor() -> void:
 	_check(ed.get_child_count() == 1, "one gizmo is shown per point")
 	var ok_files := FileAccess.file_exists(BASE.path_join("server/game/mygame/spawn/arena_a.yml"))
 	_check(ok_files, "the edit is saved to the server tier")
+	var undone := ed.undo()
+	_check(undone and ed.points.has("sp_0") and not api.handle(ed.actor, {"op": "get", "kind": "spawn", "id": "arena_a"}).value["values"]["points"]["sp_0"].has("removed"), "undo brings a deleted map point back and unmarks the saved override")
+	_check(ed.redo() and not ed.points.has("sp_0"), "redo deletes it again")
+	_check(ed.undo() and ed.undo() and ed.undo() and GSWorkbenchSpawnEditor._pos(ed.points[id]).x == 10.0 and ed.points[id]["yaw"] != 1.5 and ed.points.has("sp_0"), "undo walks back the restored point, the move and the facing edit")
+	_check(ed.undo() and ed.undo() and ed.points[id]["team"] == "" and ed.points[id]["weight"] == 1.0, "back through the weight and team edits")
+	_check(ed.undo() and not ed.points.has(id) and ed.selected == "", "undoing the add removes the point")
+	_check(not ed.can_undo() and not ed.undo() and ed.can_redo(), "nothing is left to undo")
+	_check(ed.redo() and ed.redo() and ed.redo() and ed.redo() and ed.redo() and ed.redo() and not ed.points.has("sp_0") and ed.points[id]["team"] == "2" and not ed.redo(), "redo replays the lot")
+	_check(ed.edit(id, "weight", 9.0) and not ed.can_redo(), "a new edit clears the redo side")
 	var plain := GSWorkbenchSpawnEditor.new()
 	add_child(plain)
 	plain.api = api

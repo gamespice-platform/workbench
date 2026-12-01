@@ -32,6 +32,11 @@ var points: Dictionary = {}
 
 var _next := 1
 var _gizmos: Dictionary = {}
+## Steps of {id, before, after} (an entry, or null for absent); [method undo] walks back, [method redo] forward. A new edit clears the redo side.
+var _undo_steps: Array = []
+var _redo_steps: Array = []
+## How many steps are kept; 0 keeps all.
+var history_limit := 0
 
 
 ## Loads [param shown], an Array of {id, pos, yaw, team, enabled, weight, tags} (the map's points with overrides applied).
@@ -85,6 +90,7 @@ func _add(pos: Vector3, yaw: float, team: String, kind: String) -> String:
 	if not _write(id, entry).ok:
 		return ""
 	points[id] = entry
+	_record(id, null, entry)
 	select(id)
 	_rebuild()
 	return id
@@ -103,6 +109,7 @@ func edit(id: String, key: String, value: Variant) -> bool:
 	entry[key] = value
 	if not _write(id, entry).ok:
 		return false
+	_record(id, points[id], entry)
 	points[id] = entry
 	_rebuild()
 	return true
@@ -114,9 +121,56 @@ func delete_point(id: String) -> bool:
 		return false
 	if not _write(id, {"removed": true}).ok:
 		return false
+	_record(id, points[id], null)
 	points.erase(id)
 	if selected == id:
 		select("")
+	_rebuild()
+	return true
+
+
+## Steps back one edit; false when there is none or the write was refused.
+func undo() -> bool:
+	return _step(_undo_steps, _redo_steps, "before")
+
+
+## Redoes the edit [method undo] took back.
+func redo() -> bool:
+	return _step(_redo_steps, _undo_steps, "after")
+
+
+func can_undo() -> bool:
+	return not _undo_steps.is_empty()
+
+
+func can_redo() -> bool:
+	return not _redo_steps.is_empty()
+
+
+func _record(id: String, before: Variant, after: Variant) -> void:
+	_undo_steps.append({"id": id, "before": before.duplicate(true) if before != null else null, "after": after.duplicate(true) if after != null else null})
+	_redo_steps.clear()
+	if history_limit > 0 and _undo_steps.size() > history_limit:
+		_undo_steps.pop_front()
+
+
+func _step(from: Array, to: Array, side: String) -> bool:
+	if from.is_empty():
+		return false
+	var step: Dictionary = from.back()
+	var id: String = step["id"]
+	var entry: Variant = step[side]
+	var res := _write(id, {"removed": true} if entry == null else entry)
+	if not res.ok:
+		return false
+	from.pop_back()
+	to.append(step)
+	if entry == null:
+		points.erase(id)
+		if selected == id:
+			select("")
+	else:
+		points[id] = (entry as Dictionary).duplicate(true)
 	_rebuild()
 	return true
 
@@ -164,6 +218,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var m := (event as InputEventMouseButton).position
 		click(camera.project_ray_origin(m), camera.project_ray_normal(m))
+	elif event is InputEventKey and event.pressed and (event as InputEventKey).ctrl_pressed:
+		var code := (event as InputEventKey).keycode
+		if code == KEY_Z and not (event as InputEventKey).shift_pressed:
+			undo()
+		elif code == KEY_Y or code == KEY_Z:
+			redo()
 	elif event is InputEventKey and event.pressed:
 		_tool_key((event as InputEventKey).keycode)
 		if not selected.is_empty():
