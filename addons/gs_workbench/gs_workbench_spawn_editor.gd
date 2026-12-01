@@ -27,6 +27,10 @@ var team_count := 2
 var place_kind := ""
 ## The team a placed point gets; flags need one.
 var place_team := 1
+## The team a placed player spawn gets: 0 is a random (any team) spawn. Key 0 sets it, keys 1..team_count set it with [member place_team].
+var spawn_team := 0
+## Aim at the middle of the viewport (the crosshair) instead of the cursor: for a game that keeps the mouse captured.
+var aim_centre := false
 ## id -> entry, everything shown (map points merged with the saved overrides).
 var points: Dictionary = {}
 
@@ -209,15 +213,17 @@ func click(from: Vector3, dir: Vector3) -> String:
 		return ""
 	var flat := Vector3(dir.x, 0.0, dir.z)
 	var yaw := atan2(-flat.x, -flat.z) if flat.length() > 0.01 else 0.0
-	return add_point(r["position"], yaw, str(place_team) if place_kind == KIND_FLAG else "", place_kind)
+	var team := str(place_team) if place_kind == KIND_FLAG else (str(spawn_team) if spawn_team > 0 else "")
+	return add_point(r["position"], yaw, team, place_kind)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if camera == null:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var m := (event as InputEventMouseButton).position
+		var m := get_viewport().get_visible_rect().size / 2.0 if aim_centre else (event as InputEventMouseButton).position
 		click(camera.project_ray_origin(m), camera.project_ray_normal(m))
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and (event as InputEventKey).ctrl_pressed:
 		var code := (event as InputEventKey).keycode
 		if code == KEY_Z and not (event as InputEventKey).shift_pressed:
@@ -230,12 +236,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_key((event as InputEventKey).keycode)
 
 
-## Keys that choose what the next click places: F toggles player spawn and flag stand, 1..8 pick the team.
+## Keys that choose what the next click places: F toggles player spawn and flag stand, 1..8 pick the team, 0 a random spawn.
 func _tool_key(code: Key) -> void:
 	if code == KEY_F:
 		place_kind = "" if place_kind == KIND_FLAG else KIND_FLAG
+	elif code == KEY_0:
+		spawn_team = 0
 	elif code >= KEY_1 and code <= KEY_8 and code - KEY_1 + 1 <= team_count:
 		place_team = code - KEY_1 + 1
+		spawn_team = place_team
 
 
 func _key(code: Key) -> void:
