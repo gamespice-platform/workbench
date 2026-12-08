@@ -33,10 +33,25 @@ The off-by-default web page edits the same profiles from a browser, on desktop a
 
 The screenshots are rendered on a real GPU by `tools/menu_shot.gd`, `tools/panel_shot.gd` and `tools/spawn_shot.gd` and are refreshed whenever the look changes.
 
-## Install
+## What it does
+
+| Feature | State |
+| --- | --- |
+| JSON API over `GSProfileRuntime` (`POST /api`, `GET/PUT/DELETE /api/profiles/...`) | Works |
+| Web page, loopback only | Works, off by default |
+| In-game window (`GSWorkbenchOverlay`) | Works |
+| Export only what you changed; import a source (`GSWorkbenchExport`) | Works |
+| Identity and permission for each actor | Works |
+
+## Install / Getting started
 
 1. Get [Godot 4.7](https://godotengine.org/download).
 2. Either use [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap), which clones every project and links the addons, or copy `addons/gs_workbench/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into your project and enable gs-workbench in *Project > Project Settings > Plugins*.
+
+```bash
+git clone https://github.com/gamespice-platform/workbench
+cp -r workbench/addons/gs_workbench your-project/addons/   # then enable the plugin; copy gs_core too
+```
 
 ## Web page and API
 
