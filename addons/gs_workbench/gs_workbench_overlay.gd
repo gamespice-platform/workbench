@@ -440,11 +440,11 @@ func _pop(c: Control) -> void:
 
 ## Shows a "Server actions" card of [param rows] ({id, label, args, help}): one button per row, a shared player-or-map field, a reason field, a duration field.
 ## [param run_cb] is Callable(id: String, args: Dictionary) -> GSResult, or null when the host reports the result later with [method show_action_result]. Calling it again replaces the card; no rows removes it.
-func add_actions(rows: Array, run_cb: Callable) -> void:
+func add_actions(rows: Variant, run_cb: Callable) -> void:
 	if _actions_card != null:
 		_actions_card.queue_free()
 		_actions_card = null
-	if rows.is_empty() or _col == null:
+	if not (rows is Array) or (rows as Array).is_empty() or _col == null:
 		return
 	_action_for = run_cb
 	var box := VBoxContainer.new()
@@ -457,13 +457,17 @@ func add_actions(rows: Array, run_cb: Callable) -> void:
 	_action_arg = _field("Player or map", 2.0)
 	_action_reason = _field("Reason", 2.0)
 	var duration := _field("Ban length (0 = permanent)", 1.0)
-	for f in [_action_arg, _action_reason, duration]:
-		fields.add_child(f)
+	fields.add_child(_action_arg)
+	fields.add_child(_action_reason)
+	fields.add_child(duration)
 	box.add_child(fields)
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 6)
-	for row: Dictionary in rows:
+	for r: Variant in rows:
+		if not (r is Dictionary):
+			continue
+		var row := r as Dictionary
 		var id := str(row.get("id", ""))
 		flow.add_child(_button(str(row.get("label", id)), _on_action.bind(id, row.get("args", []), duration), str(row.get("help", ""))))
 	box.add_child(flow)
@@ -485,9 +489,12 @@ func _field(hint: String, stretch: float) -> LineEdit:
 	return e
 
 
-func _on_action(id: String, arg_names: Array, duration: LineEdit) -> void:
+func _on_action(id: String, arg_names: Variant, duration: LineEdit) -> void:
 	var args := {}
-	for n: String in arg_names:
+	if not (arg_names is Array):
+		return
+	for nv: Variant in arg_names:
+		var n := str(nv)
 		match n:
 			"target", "map":
 				args[n] = _action_arg.text
