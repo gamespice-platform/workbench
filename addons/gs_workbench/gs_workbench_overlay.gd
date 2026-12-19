@@ -30,6 +30,10 @@ var _empty_card: Control
 var _import_chip: Button
 var _wear_chip: Button
 var _status_timer: SceneTreeTimer = null
+var _actions_card: Control = null
+var _action_arg: LineEdit = null
+var _action_reason: LineEdit = null
+var _action_for: Callable = Callable()
 ## The (kind, heading) pairs the editor was last built with; [method refresh] rebuilds when it changes.
 var _shown: Array = []
 
@@ -432,3 +436,68 @@ func _pop(c: Control) -> void:
 	c.modulate.a = 0.0
 	var tw := c.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(c, "modulate:a", 1.0, 0.16)
+
+
+## Shows a "Server actions" card of [param rows] ({id, label, args, help}): one button per row, a shared player-or-map field, a reason field, a duration field.
+## [param run_cb] is Callable(id: String, args: Dictionary) -> GSResult, or null when the host reports the result later with [method show_action_result]. Calling it again replaces the card; no rows removes it.
+func add_actions(rows: Array, run_cb: Callable) -> void:
+	if _actions_card != null:
+		_actions_card.queue_free()
+		_actions_card = null
+	if rows.is_empty() or _col == null:
+		return
+	_action_for = run_cb
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	var title := Label.new()
+	title.text = "Server actions"
+	box.add_child(title)
+	var fields := HBoxContainer.new()
+	fields.add_theme_constant_override("separation", 8)
+	_action_arg = _field("Player or map", 2.0)
+	_action_reason = _field("Reason", 2.0)
+	var duration := _field("Ban length (0 = permanent)", 1.0)
+	for f in [_action_arg, _action_reason, duration]:
+		fields.add_child(f)
+	box.add_child(fields)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	for row: Dictionary in rows:
+		var id := str(row.get("id", ""))
+		flow.add_child(_button(str(row.get("label", id)), _on_action.bind(id, row.get("args", []), duration), str(row.get("help", ""))))
+	box.add_child(flow)
+	_actions_card = _card_around(box)
+	_col.add_child(_actions_card)
+	_col.move_child(_actions_card, _loaded_row.get_index() + 1)
+
+
+## Reports the outcome of an action the host ran asynchronously.
+func show_action_result(text: String, bad: bool) -> void:
+	_say(text, bad)
+
+
+func _field(hint: String, stretch: float) -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = hint
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.size_flags_stretch_ratio = stretch
+	return e
+
+
+func _on_action(id: String, arg_names: Array, duration: LineEdit) -> void:
+	var args := {}
+	for n: String in arg_names:
+		match n:
+			"target", "map":
+				args[n] = _action_arg.text
+			"reason":
+				args[n] = _action_reason.text
+			"duration":
+				args[n] = duration.text if not duration.text.is_empty() else "0"
+	if not _action_for.is_valid():
+		return
+	var res: Variant = _action_for.call(id, args)
+	if res is GSResult:
+		var r: GSResult = res
+		_say(str(r.value) if r.ok else r.error.message, not r.ok)
