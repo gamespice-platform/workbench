@@ -16,6 +16,10 @@ var api: GSWorkbenchApi
 var cvars_provider: Callable = Callable()
 ## Where exports go; tests point it elsewhere.
 var root := ROOT
+## Export also takes what was saved to this machine's server tier in earlier sessions. Leave off where the saved files are not this server's own (a client on somebody else's server).
+var include_saved := false
+## An import also saves each profile it touched, so it survives a restart. Needs the save flag.
+var save_imports := false
 
 
 func _init(p_api: GSWorkbenchApi) -> void:
@@ -27,12 +31,12 @@ func collect() -> Dictionary:
 	var files := {}
 	for kind in api.kinds():
 		var set: GSProfileSet = api.get_set(kind)
-		for id in set.runtime.keys():
-			var tree := {}
+		for id in _changed_ids(set):
+			var tree := _saved_tree(set, id)
 			var paths: Dictionary = set.runtime_paths(id)
 			for path in paths:
 				var base := api.baseline_value(kind, id, path)
-				if base["found"] and _same(base["value"], paths[path]):
+				if not _has_path(tree, String(path)) and base["found"] and _same(base["value"], paths[path]):
 					continue
 				_put(tree, String(path).split("."), paths[path])
 			if tree.is_empty():
@@ -136,38 +140,117 @@ static func read_package(path: String) -> GSResult:
 	return GSResult.success(files)
 
 
-## Applies files (as from [method read_package] or [method parse_bundle]) to the api as [param actor].
-## Value: {applied: n, skipped: [reasons]}. A file for a profile this game does not have is skipped, not an error.
+## Applies files (as from [method read_package] or [method parse_bundle]) to the api as [param actor], as one write.
+## Value: {applied: n, added: n, saved: n, skipped: [reasons]}. A profile the server lacks (a map's first spawn file) is added; a kind it lacks is skipped, not an error.
 func import_files(actor: Variant, files: Dictionary) -> GSResult:
-	var applied := 0
-	var skipped: Array = []
-	var names: Array = files.keys()
+	var slot := api.begin_batch(actor)
+	if not slot.ok:
+		return slot
+	var res := _import_all(actor, files)
+	api.end_batch()
+	return res
+
+
+func _import_all(actor: Variant, files: Dictionary) -> GSResult:  # perf-lint: allow untyped_array (parsed yml)
+	var total := {"applied": 0, "added": 0, "saved": 0, "skipped": []}
+	var names: Array = files.keys()  # perf-lint: allow untyped_array (parsed yml)
 	names.sort()
-	for rel in names:
-		if rel == README_NAME or not String(rel).ends_with(".yml") or String(rel) == "game-cvars.yml":
-			if String(rel) == "game-cvars.yml":
-				skipped.append("game-cvars.yml: cvars are edited in the console, not imported here")
+	for rel: String in names:
+		if rel == "game-cvars.yml":
+			total["skipped"].append("game-cvars.yml: cvars are edited in the console, not imported here")
+		if rel == "game-cvars.yml" or not rel.ends_with(".yml"):
 			continue
-		var target := _target_of(String(rel))
+		var target := _target_of(rel)
 		if target.is_empty():
-			skipped.append("%s: not a profile file under cfg/game or cfg/addons" % rel)
+			total["skipped"].append("%s: not a profile file under cfg/game or cfg/addons" % rel)
 			continue
-		var parsed := GSYaml.parse(files[rel], String(rel))
+		var parsed := GSYaml.parse(files[rel], rel)
 		if not parsed.ok:
 			return parsed.wrap("importing %s" % rel)
-		var leaves := {}
-		_flatten(parsed.value if parsed.value is Dictionary else {}, "", leaves)
-		leaves.erase(GSProfileSet.EXTENDS_KEY)
-		for path in leaves:
-			var res := api.handle(actor, {"op": "set", "kind": target["kind"], "id": target["id"], "key": path, "value": leaves[path]})
-			if not res.ok:
-				if res.error.code == GSError.CODE_FORBIDDEN:
-					return res
-				skipped.append("%s: %s: %s" % [rel, path, res.error.message])
-			else:
-				applied += 1
-	GSLog.info(CHANNEL, "workbench defaults imported", {"applied": applied, "skipped": skipped.size()})
-	return GSResult.success({"applied": applied, "skipped": skipped})
+		var tree: Dictionary = parsed.value if parsed.value is Dictionary else {}  # perf-lint: allow untyped_array (parsed yml)
+		var res := _import_one(actor, rel, target["kind"], target["id"], tree, total)
+		if not res.ok:
+			return res
+	GSLog.info(CHANNEL, "workbench defaults imported", {"applied": total["applied"], "added": total["added"], "saved": total["saved"], "skipped": total["skipped"].size()})
+	return GSResult.success(total)
+
+
+## Fails only on a refused permission; everything else is a line in `skipped`.
+func _import_one(actor: Variant, rel: String, kind: String, id: String, tree: Dictionary, total: Dictionary) -> GSResult:  # perf-lint: allow untyped_array (parsed yml)
+	var set: GSProfileSet = api.get_set(kind)
+	var made := false
+	if not set.has_id(id):
+		var add := api.handle(actor, {"op": "add", "kind": kind, "id": id, "key": "", "value": {}})
+		if not add.ok:
+			return _skip(add, "%s: %s" % [rel, add.error.message], total)
+		made = true
+	var applied := 0
+	var writes := _writes_of(set, id, tree)
+	for path: String in writes:
+		var res := api.handle(actor, {"op": "set", "kind": kind, "id": id, "key": path, "value": writes[path]})
+		if res.ok:
+			applied += 1
+		elif not _skip(res, "%s: %s: %s" % [rel, path, res.error.message], total).ok:
+			return res
+	if made and applied == 0:
+		var _gone := api.handle(actor, {"op": "delete", "kind": kind, "id": id, "key": "", "value": null})
+		return GSResult.success(true)
+	total["applied"] += applied
+	total["added"] += 1 if made else 0
+	if save_imports and applied > 0:
+		var saved := api.handle(actor, {"op": "save", "kind": kind, "id": id, "key": "", "value": null})
+		if saved.ok:
+			total["saved"] += 1
+		else:
+			total["skipped"].append("%s: live but not saved: %s" % [rel, saved.error.message])
+	return GSResult.success(true)
+
+
+static func _skip(res: GSResult, line: String, total: Dictionary) -> GSResult:  # perf-lint: allow untyped_array (parsed yml)
+	if res.error.code == GSError.CODE_FORBIDDEN:
+		return res
+	total["skipped"].append(line)
+	return GSResult.success(true)
+
+
+## {key path: value} to set for [param tree]. An entry of a mapping field (one spawn point) is written whole over what the profile has, so no half-made entry is ever live.
+func _writes_of(set: GSProfileSet, id: String, tree: Dictionary) -> Dictionary:  # perf-lint: allow untyped_array (parsed yml)
+	var out := {}
+	var now := {}
+	var loaded := set.load_profile(id)
+	if loaded.ok:
+		now = (loaded.value as GSProfile).values.duplicate()
+		now[GSProfileSet.EXTRA_KEY] = (loaded.value as GSProfile).extra
+	for key: Variant in tree:
+		var name := String(key)
+		if name == GSProfileSet.EXTENDS_KEY:
+			continue
+		var value: Variant = tree[key]
+		if not (value is Dictionary) or (value as Dictionary).is_empty() or not _is_mapping(set, name):
+			out[name] = value
+			continue
+		var have: Variant = now.get(name)
+		for sub: Variant in value:
+			var entry: Variant = value[sub]
+			var old: Variant = (have as Dictionary).get(sub) if have is Dictionary else null
+			if entry is Dictionary and old is Dictionary:
+				var whole: Dictionary = (old as Dictionary).duplicate(true)  # perf-lint: allow untyped_array (parsed yml)
+				# A point deleted on this server and present in the file comes back.
+				if not (entry as Dictionary).has("removed"):
+					var _was := whole.erase("removed")
+				GSAddonConfig.merge(whole, entry)
+				entry = whole
+			out["%s.%s" % [name, sub]] = entry
+	return out
+
+
+static func _is_mapping(set: GSProfileSet, key: String) -> bool:
+	if key == GSProfileSet.EXTRA_KEY:
+		return true
+	for f: Dictionary in set.schema:
+		if f["name"] == key:
+			return f["type"] == "dict" or f["type"] == "any"
+	return false
 
 
 ## Imports an export folder, zip or pasted bundle text, whichever [param source] is.
@@ -208,13 +291,41 @@ func _target_of(rel: String) -> Dictionary:
 	return {"kind": kind, "id": id}
 
 
-static func _flatten(tree: Dictionary, prefix: String, out: Dictionary) -> void:
-	for k in tree:
-		var path := String(k) if prefix.is_empty() else prefix + "." + String(k)
-		if tree[k] is Dictionary and not (tree[k] as Dictionary).is_empty():
-			_flatten(tree[k], path, out)
-		else:
-			out[path] = tree[k]
+## Ids with something to export: edited this session, plus those saved earlier when [member include_saved].
+func _changed_ids(set: GSProfileSet) -> PackedStringArray:
+	var ids := PackedStringArray(set.runtime.keys())
+	if include_saved:
+		for id in set.list_ids():
+			if not ids.has(id) and not _saved_file(set, id).is_empty():
+				ids.append(id)
+	return ids
+
+
+func _saved_tree(set: GSProfileSet, id: String) -> Dictionary:  # perf-lint: allow untyped_array (parsed yml)
+	var file := _saved_file(set, id) if include_saved else ""
+	if file.is_empty():
+		return {}
+	var read := GSYaml.parse_file(file)
+	if not read.ok:
+		GSLog.warn(CHANNEL, "export skipped an unreadable saved profile", {"file": file, "why": read.error.message})
+		return {}
+	return read.value if read.value is Dictionary else {}
+
+
+static func _has_path(tree: Dictionary, path: String) -> bool:  # perf-lint: allow untyped_array (parsed yml)
+	var node: Variant = tree
+	for part in path.split("."):
+		if not (node is Dictionary) or not (node as Dictionary).has(part):
+			return false
+		node = node[part]
+	return true
+
+
+static func _saved_file(set: GSProfileSet, id: String) -> String:
+	for f: Dictionary in set._files_for(id):
+		if f["tier"] == GSProfileSet.TIER_SERVER:
+			return f["path"]
+	return ""
 
 
 static func _put(tree: Dictionary, parts: PackedStringArray, value: Variant) -> void:

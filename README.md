@@ -40,7 +40,7 @@ The screenshots are rendered on a real GPU by `tools/menu_shot.gd`, `tools/panel
 | JSON API over `GSProfileRuntime` (`POST /api`, `GET/PUT/DELETE /api/profiles/...`) | Works |
 | Web page, loopback only | Works, off by default |
 | In-game window (`GSWorkbenchOverlay`) | Works |
-| Export only what you changed; import a source (`GSWorkbenchExport`) | Works |
+| Export only what you changed, earlier sessions' saved edits included on request; import a source (`GSWorkbenchExport`) | Works |
 | Identity and permission for each actor | Works |
 
 ## Install / Getting started
@@ -84,7 +84,7 @@ The workbench is a window on the `;` key, rebindable as `bind_workbench` in the 
 
 When the game feels right, press **Export changes as defaults**. It writes only the values that differ from the shipped defaults, one small yml per profile in the repository's `cfg/` layout, to `user://workbench-export/<date_time>/`, as a zip beside that folder, and as text on your clipboard. To adopt it, copy the `cfg/` folder over the repository's `cfg/` and commit; `game-cvars.yml`, when present, goes into the `cvars:` block of `game.yml`.
 
-To try somebody else's tuning, press **Import** and paste the text, or give the path of an export folder or zip, then Apply. It goes through the same checks as any edit: out-of-range values and unknown profiles are skipped and listed.
+To try somebody else's tuning, press **Import** and paste the text, or give the path of an export folder or zip, then Apply. It goes through the same checks as any edit: out-of-range values and unknown profile sets are skipped and listed. A profile the set does not have yet, such as another map's spawn points, is added. A host can set `include_saved` (export also what earlier sessions saved) and `save_imports` (write an import to disk at once) on `GSWorkbenchExport`; both are off by default.
 
 | Class | Role |
 | --- | --- |

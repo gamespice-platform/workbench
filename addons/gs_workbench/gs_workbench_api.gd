@@ -27,6 +27,9 @@ var permit: Callable = Callable():
 ## Writes one actor may make per [member write_window_sec] before CODE_RATE_LIMITED; 0 disables.
 var write_limit := 120
 var write_window_sec := 10.0
+## Actors never rate limited, as {actor: true}: the host adds only an actor it has proven to own the server.
+var write_exempt: Dictionary[String, bool] = {}
+var _in_batch := false
 ## Callable() -> seconds; tests replace it so no real time passes.
 var clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
 
@@ -151,10 +154,24 @@ func handle_json(token: String, text: String) -> String:
 	return JSON.stringify(to_reply(handle(auth.value, parsed)))
 
 
+## Opens one write of [param actor] that covers every request until [method end_batch], so an import of many values is not cut off by the limit; each request inside is still permission-checked.
+func begin_batch(actor: Variant) -> GSResult:
+	if write_limit > 0 and not _take_write_slot(actor):
+		return GSResult.fail(GSError.CODE_RATE_LIMITED, "too many writes; wait a moment")
+	_in_batch = true
+	return GSResult.success(true)
+
+
+func end_batch() -> void:
+	_in_batch = false
+
+
 ## Sliding window per actor, so a stolen or buggy token cannot flood the audit log and the save path.
 func _take_write_slot(actor: Variant) -> bool:
-	var now: float = clock.call()
 	var key := str(actor)
+	if _in_batch or write_exempt.has(key):
+		return true
+	var now: float = clock.call()
 	var stamps: Array = _writes.get(key, [])
 	while not stamps.is_empty() and now - stamps[0] >= write_window_sec:
 		stamps.pop_front()

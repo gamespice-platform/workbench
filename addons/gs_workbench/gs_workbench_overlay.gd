@@ -426,7 +426,7 @@ func _on_import_apply() -> void:
 		_say(res.error.message, true)
 		return
 	var skipped: Array = res.value["skipped"]
-	_say("Imported %d values live%s" % [res.value["applied"], ", %d skipped" % skipped.size() if not skipped.is_empty() else ""], not skipped.is_empty())
+	_say("Imported %d values live%s%s" % [res.value["applied"], ", %d profiles saved" % res.value["saved"] if int(res.value["saved"]) > 0 else "", ", %d skipped" % skipped.size() if not skipped.is_empty() else ""], not skipped.is_empty())
 	editor.call("open", editor.call("current_kind"), editor.call("current_id")) if not str(editor.call("current_kind")).is_empty() else null
 
 

@@ -14,4 +14,4 @@ addons/gs_workbench/gs_workbench_style.gd
 addons/gs_workbench/gs_workbench_wearable_form.gd
 
 # Run once or per event (specs, validation, parsing, serialization), not per frame:
-cold+: ^(from_.*|to_.*|describe.*|specs|cvar_specs|set_cvar|follow_cvars|validate.*|parse_.*|_parse_.*|serialize.*|deserialize.*|save.*|_save.*|open.*|close.*|start.*|stop.*|connect.*|disconnect.*|add_actions|_on_action)$
+cold+: ^(from_.*|to_.*|describe.*|specs|cvar_specs|set_cvar|follow_cvars|validate.*|parse_.*|_parse_.*|serialize.*|deserialize.*|save.*|_save.*|open.*|close.*|start.*|stop.*|connect.*|disconnect.*|add_actions|_on_action|import_.*|_import_.*|_writes_of)$
