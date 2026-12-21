@@ -1,46 +1,26 @@
 class_name GSWorkbenchStyle
 extends RefCounted
 
-## The workbench's slick look: a deeper palette, softer corners and pill controls over GameSpice UI's [GSFormTokens].
+## The workbench's look: the Console theme ([method GSUiTheme.console]) over GameSpice UI's [GSFormTokens].
 ## Pure styling, no behaviour; a game menu (the Playlot spawn menu) can call [method apply] to share the language.
+## Colours come from the theme only; the headless selftest fails on a literal one anywhere in this addon.
 
-const BG := Color(0.043, 0.050, 0.075)
-const CARD := Color(0.075, 0.086, 0.125)
-const CARD_INNER := Color(0.102, 0.116, 0.165)
-const FIELD := Color(0.118, 0.134, 0.188)
-const FIELD_HOVER := Color(0.157, 0.176, 0.247)
-const BORDER := Color(1, 1, 1, 0.075)
-const ACCENT := Color(0.40, 0.46, 1.0)
-const TEXT := Color(0.94, 0.95, 0.99)
-const TEXT_DIM := Color(0.64, 0.68, 0.78)
-const TEXT_FAINT := Color(0.42, 0.46, 0.57)
-const DANGER := Color(1.0, 0.45, 0.50)
-const GOOD := Color(0.36, 0.88, 0.62)
+const BG := GSUiTheme.CONSOLE_BACKGROUND
+const ACCENT := GSUiTheme.CONSOLE_ACCENT
+const TEXT := GSUiTheme.CONSOLE_TEXT
+const TEXT_DIM := GSUiTheme.CONSOLE_TEXT_DIM
+const TEXT_FAINT := GSUiTheme.CONSOLE_TEXT_FAINT
+const DANGER := GSUiTheme.CONSOLE_DANGER
+const GOOD := GSUiTheme.CONSOLE_GOOD
 ## Corner radii shared with the Playlot spawn menu (PlaylotMenuStyle reads these).
-const RADIUS := 14
-const CARD_RADIUS := 18
+const RADIUS := 8
+const CARD_RADIUS := 12
 
 
-## Re-colours [param t] (a GSFormTokens, dark) in place and returns it.
+## Re-colours [param t] (a GSFormTokens) as the console look, in place, and returns it.
 static func apply(t: Object) -> Object:
-	t.set("bg", BG)
-	t.set("card", CARD)
-	t.set("card_inner", CARD_INNER)
-	t.set("field", FIELD)
-	t.set("field_hover", FIELD_HOVER)
-	t.set("border", BORDER)
-	t.set("text", TEXT)
-	t.set("text_dim", TEXT_DIM)
-	t.set("text_faint", TEXT_FAINT)
-	t.set("accent", ACCENT)
-	t.set("accent_ink", Color(0.03, 0.04, 0.12))
-	t.set("danger", DANGER)
-	t.set("good", GOOD)
-	t.set("shadow", Color(0, 0, 0, 0.5))
-	t.set("radius", RADIUS)
-	t.set("font_body", 14)
-	t.set("font_small", 12)
-	t.set("font_title", 26)
+	t.call("chrome_from", GSUiTheme.console())
+	t.set("font_title", 24)
 	return t
 
 
@@ -73,11 +53,9 @@ static func badge(letter: String, size := 40) -> Control:
 	p.custom_minimum_size = Vector2(size, size)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = ACCENT
-	sb.set_corner_radius_all(int(size * 0.32))
+	sb.set_corner_radius_all(RADIUS)
 	sb.anti_aliasing = true
-	sb.shadow_color = Color(ACCENT, 0.45)
-	sb.shadow_size = 10
-	sb.border_color = Color(1, 1, 1, 0.25)
+	sb.border_color = Color(TEXT, 0.25)
 	sb.set_border_width_all(1)
 	p.add_theme_stylebox_override("panel", sb)
 	var l := Label.new()
@@ -85,7 +63,7 @@ static func badge(letter: String, size := 40) -> Control:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", int(size * 0.5))
-	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_color", GSUiTheme.console().text_on_accent)
 	p.add_child(l)
 	return p
 

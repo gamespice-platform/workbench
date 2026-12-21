@@ -7,7 +7,16 @@ extends Node3D
 
 const KIND := "spawn"
 const PICK_RADIUS := 1.2
-const TEAM_COLORS := [Color(0.95, 0.95, 0.95), Color(0.9, 0.25, 0.25), Color(0.25, 0.45, 0.95), Color(0.3, 0.8, 0.35), Color(0.95, 0.8, 0.2), Color(0.8, 0.35, 0.9), Color(0.2, 0.85, 0.85), Color(0.95, 0.55, 0.2), Color(0.6, 0.6, 0.6)]
+## Marker colours, all derived from the Console palette: hues are turned round its accent.
+static var TEAM_COLORS: Array[Color] = [GSUiTheme.CONSOLE_TEXT, GSUiTheme.CONSOLE_DANGER, GSUiTheme.CONSOLE_ACCENT,
+	GSUiTheme.CONSOLE_GOOD, _turn(0.57), _turn(0.23), _turn(-0.07), _turn(0.5), GSUiTheme.CONSOLE_TEXT_DIM]
+static var SELECTED_COLOR: Color = _turn(0.59)
+
+
+## The accent with its hue turned by [param by] of a full circle, at full strength.
+static func _turn(by: float) -> Color:
+	var a := GSUiTheme.CONSOLE_ACCENT
+	return Color.from_hsv(wrapf(a.h + by, 0.0, 1.0), 0.75, a.v)
 const KIND_FLAG := "flag"
 const MAX_TEAMS := 8
 const KIND_WEAPON := "weapon_spawn"
@@ -408,7 +417,7 @@ func _gizmo(id: String, e: Dictionary) -> Node3D:
 	box.size = Vector3(0.18, 0.18, 0.9)
 	arrow.mesh = box
 	arrow.position = Vector3(0, 1.0, -0.6)
-	arrow.material_override = _mat(Color.YELLOW if sel else color, 1.0)
+	arrow.material_override = _mat(SELECTED_COLOR if sel else color, 1.0)
 	root.add_child(arrow)
 	if sel:
 		var ring := MeshInstance3D.new()
@@ -417,7 +426,7 @@ func _gizmo(id: String, e: Dictionary) -> Node3D:
 		torus.outer_radius = 0.7
 		ring.mesh = torus
 		ring.position.y = 0.05
-		ring.material_override = _mat(Color.YELLOW, 1.0)
+		ring.material_override = _mat(SELECTED_COLOR, 1.0)
 		root.add_child(ring)
 	return root
 
@@ -431,7 +440,7 @@ func _flag_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void:
 	cyl.height = 3.0
 	pole.mesh = cyl
 	pole.position.y = 1.5
-	pole.material_override = _mat(Color.WHITE, on)
+	pole.material_override = _mat(GSUiTheme.CONSOLE_TEXT, on)
 	root.add_child(pole)
 	var banner := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -446,7 +455,7 @@ func _flag_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void:
 	torus.outer_radius = 1.8
 	base.mesh = torus
 	base.position.y = 0.05
-	base.material_override = _mat(Color.YELLOW if sel else color, 1.0)
+	base.material_override = _mat(SELECTED_COLOR if sel else color, 1.0)
 	root.add_child(base)
 
 
@@ -457,7 +466,7 @@ func _weapon_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void
 	box.size = Vector3(0.9, 0.12, 0.35)
 	plinth.mesh = box
 	plinth.position.y = 0.3
-	plinth.material_override = _mat(Color.YELLOW if sel else Color(0.95, 0.6, 0.15), 0.9 if bool(e.get("enabled", true)) else 0.25)
+	plinth.material_override = _mat(SELECTED_COLOR if sel else TEAM_COLORS[7], 0.9 if bool(e.get("enabled", true)) else 0.25)
 	root.add_child(plinth)
 	var label := Label3D.new()
 	label.text = str(e.get("weapon", ""))
@@ -476,7 +485,7 @@ func _zone_gizmo(root: Node3D, e: Dictionary, sel: bool) -> void:
 	box.mesh = mesh
 	box.position.y = mesh.size.y / 2.0
 	var on := bool(e.get("enabled", true))
-	box.material_override = _mat(Color.YELLOW if sel else Color(0.2, 0.8, 0.9), 0.3 if on else 0.1)
+	box.material_override = _mat(SELECTED_COLOR if sel else TEAM_COLORS[6], 0.3 if on else 0.1)
 	root.add_child(box)
 	var label := Label3D.new()
 	label.text = str(e.get("zone", ""))

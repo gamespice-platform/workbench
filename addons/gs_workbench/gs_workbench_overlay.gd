@@ -6,6 +6,7 @@ extends PanelContainer
 
 const EDITOR_SCRIPT := "res://addons/gs_menu/ui/gs_profile_editor_screen.gd"
 const TOKENS_SCRIPT := "res://addons/gs_ui/form/gs_form_tokens.gd"
+const LOG_SCRIPT := "res://addons/gs_ui/editor/gs_activity_log.gd"
 
 signal closed
 
@@ -30,10 +31,11 @@ var _empty_card: Control
 var _import_chip: Button
 var _wear_chip: Button
 var _status_timer: SceneTreeTimer = null
-var _actions_card: Control = null
-var _action_arg: LineEdit = null
-var _action_reason: LineEdit = null
-var _action_for: Callable = Callable()
+## Pending, applied and refused changes; stays until cleared.
+var activity: GSActivityLog = null
+## The Server pages (Settings, Players, Match).
+var server: GSWorkbenchServerView = null
+var _mode_tabs: Array[Button] = []
 ## The (kind, heading) pairs the editor was last built with; [method refresh] rebuilds when it changes.
 var _shown: Array = []
 
@@ -41,14 +43,17 @@ var _shown: Array = []
 ## Builds the window, or null when GameSpice Menu or GameSpice UI is not linked. [param labels] is {kind: heading}; [param animate] false makes every transition instant (tests, screenshots).
 ## Only sets [method GSWorkbenchScope.active] are listed, each heading with its side; [method open] re-checks them.
 static func create(p_api: GSWorkbenchApi, actor: Variant, labels: Dictionary = {}, animate := true) -> GSWorkbenchOverlay:
-	if not ResourceLoader.exists(EDITOR_SCRIPT) or not ResourceLoader.exists(TOKENS_SCRIPT):
+	if not ResourceLoader.exists(EDITOR_SCRIPT) or not ResourceLoader.exists(TOKENS_SCRIPT) or not ResourceLoader.exists(LOG_SCRIPT):
 		return null
 	var o := GSWorkbenchOverlay.new()
 	o.api = p_api
 	o.exporter = GSWorkbenchExport.new(p_api)
 	o.panel = GSWorkbenchPanel.new(p_api, actor)
+	o.activity = GSActivityLog.new()
+	o.server = GSWorkbenchServerView.new()
+	o.server.setup(p_api, actor, o.activity)
 	var tk_script: GDScript = load(TOKENS_SCRIPT)
-	o.tokens = GSWorkbenchStyle.apply(tk_script.call("dark"))
+	o.tokens = GSWorkbenchStyle.apply(tk_script.call("console"))
 	o.tokens.set("animate", animate)
 	o._labels = labels
 	o.panel.status.connect(o._say)
@@ -100,14 +105,20 @@ func _build() -> void:
 		var sb := (card as Control).get_theme_stylebox("panel") as StyleBoxFlat
 		if sb != null:
 			sb = sb.duplicate()
-			sb.shadow_color = Color(0, 0, 0, 0.55)
+			sb.shadow_color = tokens.get("shadow")
 			sb.shadow_size = 24
 			sb.shadow_offset = Vector2(0, 8)
 			card.add_theme_stylebox_override("panel", sb)
 	_empty_card = _build_empty()
 	_empty_card.visible = false
-	col.add_child(_empty_card)
-	_col = col
+	_col = VBoxContainer.new()
+	_col.add_theme_constant_override("separation", 14)
+	_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(_col)
+	_col.add_child(_empty_card)
+	server.visible = false
+	col.add_child(server)
+	col.add_child(activity)
 	refresh(true)
 
 
@@ -146,6 +157,8 @@ func refresh(force := false) -> bool:
 	editor.visible = not now.is_empty()
 	_empty_card.visible = now.is_empty()
 	_fill_loaded()
+	if server.is_node_ready() and not server.form.is_dirty():
+		server.rebuild_settings()
 	if kind != "" and now.any(func(p: Array) -> bool: return p[0] == kind) and api.get_set(kind).has_id(id):
 		editor.call("open", kind, id)
 	return true
@@ -184,8 +197,8 @@ func _extra_theme() -> void:
 	theme.set_stylebox("panel", "TooltipPanel", t.call("_pad", t.call("box", t.get("card_inner"), 8, t.get("border"), 1, 1), 10, 6))
 	theme.set_color("font_color", "TooltipLabel", t.get("text"))
 	theme.set_type_variation("WbChip", "Button")
-	theme.set_stylebox("normal", "WbChip", t.call("_pad", t.call("box", Color(1, 1, 1, 0.05), 99, t.get("border"), 1), 14, 7))
-	theme.set_stylebox("hover", "WbChip", t.call("_pad", t.call("box", Color(1, 1, 1, 0.11), 99, Color(acc, 0.5), 1), 14, 7))
+	theme.set_stylebox("normal", "WbChip", t.call("_pad", t.call("box", Color(t.get("text"), 0.05), 99, t.get("border"), 1), 14, 7))
+	theme.set_stylebox("hover", "WbChip", t.call("_pad", t.call("box", Color(t.get("text"), 0.11), 99, Color(acc, 0.5), 1), 14, 7))
 	theme.set_stylebox("pressed", "WbChip", t.call("_pad", t.call("box", Color(acc, 0.25), 99, acc, 1), 14, 7))
 	theme.set_stylebox("focus", "WbChip", t.call("_pad", t.call("box", Color.TRANSPARENT, 99, acc, 2), 14, 7))
 	theme.set_color("font_color", "WbChip", t.get("text_dim"))
@@ -245,6 +258,9 @@ func _bar() -> Control:
 	sub.text = "Live tuning  ·  the workbench key closes"
 	sub.theme_type_variation = &"WbSub"
 	names.add_child(sub)
+	_mode_tabs.clear()
+	_add_mode_tab(row, "Profiles", _show_profiles)
+	_add_mode_tab(row, "Server", _show_server_pages)
 	var slot := HBoxContainer.new()
 	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot.alignment = BoxContainer.ALIGNMENT_END
@@ -274,6 +290,23 @@ func _bar() -> Control:
 	close_btn.custom_minimum_size = Vector2(38, 38)
 	row.add_child(close_btn)
 	return wrap
+
+
+func _add_mode_tab(row: Control, text: String, cb: Callable) -> void:
+	var tab := _chip(text, cb, "")
+	tab.toggle_mode = true
+	tab.button_pressed = _mode_tabs.is_empty()
+	tab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(tab)
+	_mode_tabs.append(tab)
+
+
+func _show_profiles() -> void:
+	show_server(false)
+
+
+func _show_server_pages() -> void:
+	show_server(true)
 
 
 func _chip(text: String, cb: Callable, tip: String) -> Button:
@@ -355,7 +388,21 @@ func close() -> void:
 	closed.emit()
 
 
-func _say(text: String, bad: bool) -> void:
+## Switches between the profile editor and the Server pages.
+func show_server(on: bool) -> void:
+	_col.visible = not on
+	_loaded_row.visible = not on and not loaded_owners().is_empty()
+	server.visible = on
+	for i: int in _mode_tabs.size():
+		_mode_tabs[i].set_pressed_no_signal((i == 1) == on)
+	if on and not server.form.is_dirty():
+		server.rebuild_settings()
+
+
+## A message for the header pill, kept with its reason in the activity log unless the caller logged it.
+func _say(text: String, bad: bool, logged := true) -> void:
+	if logged and not text.is_empty():
+		var _entry := activity.note(text, bad)
 	if _status == null:
 		return
 	_status.text = text
@@ -438,73 +485,23 @@ func _pop(c: Control) -> void:
 	tw.tween_property(c, "modulate:a", 1.0, 0.16)
 
 
-## Shows a "Server actions" card of [param rows] ({id, label, args, help}): one button per row, a shared player-or-map field, a reason field, a duration field.
-## [param run_cb] is Callable(id: String, args: Dictionary) -> GSResult, or null when the host reports the result later with [method show_action_result]. Calling it again replaces the card; no rows removes it.
+## The host's actions for the Server pages: rows {id, label, args, help, enabled}, and
+## Callable(id, args) returning a GSResult, or null when the answer comes through [method show_action_result].
 func add_actions(rows: Variant, run_cb: Callable) -> void:
-	if _actions_card != null:
-		_actions_card.queue_free()
-		_actions_card = null
-	if not (rows is Array) or (rows as Array).is_empty() or _col == null:
-		return
-	_action_for = run_cb
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	var title := Label.new()
-	title.text = "Server actions"
-	box.add_child(title)
-	var fields := HBoxContainer.new()
-	fields.add_theme_constant_override("separation", 8)
-	_action_arg = _field("Player or map", 2.0)
-	_action_reason = _field("Reason", 2.0)
-	var duration := _field("Ban length (0 = permanent)", 1.0)
-	fields.add_child(_action_arg)
-	fields.add_child(_action_reason)
-	fields.add_child(duration)
-	box.add_child(fields)
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 8)
-	flow.add_theme_constant_override("v_separation", 6)
-	for r: Variant in rows:
-		if not (r is Dictionary):
-			continue
-		var row := r as Dictionary
-		var id := str(row.get("id", ""))
-		flow.add_child(_button(str(row.get("label", id)), _on_action.bind(id, row.get("args", []), duration), str(row.get("help", ""))))
-	box.add_child(flow)
-	_actions_card = _card_around(box)
-	_col.add_child(_actions_card)
-	_col.move_child(_actions_card, _loaded_row.get_index() + 1)
+	server.set_actions(rows if rows is Array else [], run_cb)
+
+
+## The player roster for the Players page: rows {id, name, sub, tags, ping, bot}.
+func set_players(rows: Array[Variant]) -> void:
+	server.set_players(rows)
+
+
+## The maps the Match page offers: ids, or {id, label, hint}.
+func set_maps(choices: Array[Variant], current: String = "") -> void:
+	server.set_maps(choices, current)
 
 
 ## Reports the outcome of an action the host ran asynchronously.
 func show_action_result(text: String, bad: bool) -> void:
-	_say(text, bad)
-
-
-func _field(hint: String, stretch: float) -> LineEdit:
-	var e := LineEdit.new()
-	e.placeholder_text = hint
-	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	e.size_flags_stretch_ratio = stretch
-	return e
-
-
-func _on_action(id: String, arg_names: Variant, duration: LineEdit) -> void:
-	var args := {}
-	if not (arg_names is Array):
-		return
-	for nv: Variant in arg_names:
-		var n := str(nv)
-		match n:
-			"target", "map":
-				args[n] = _action_arg.text
-			"reason":
-				args[n] = _action_reason.text
-			"duration":
-				args[n] = duration.text if not duration.text.is_empty() else "0"
-	if not _action_for.is_valid():
-		return
-	var res: Variant = _action_for.call(id, args)
-	if res is GSResult:
-		var r: GSResult = res
-		_say(str(r.value) if r.ok else r.error.message, not r.ok)
+	server.report(text, bad)
+	_say(text, bad, false)
