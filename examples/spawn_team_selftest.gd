@@ -1,8 +1,8 @@
 extends Node
-## Team and random spawn placement in the spawn editor: spawn_team, keys 0..8 and the crosshair aim.
+## The spawn editor: team and random placement (spawn_team, keys 0..8, the crosshair aim) and the markers' distance fade.
 ## Run: godot --headless --path . res://examples/spawn_team_selftest.tscn
 
-const CHECKS := 5
+const CHECKS := 10
 const BASE := "user://spawn_team_selftest"
 
 var _passed := 0
@@ -42,6 +42,7 @@ func _run() -> void:
 	ed._tool_key(KEY_0)
 	_check(ed.spawn_team == 0, "key 0 goes back to random spawns")
 	_check(not ed.aim_centre, "the editor aims at the cursor unless the host asks for the crosshair")
+	_test_fade(ed)
 	ed.actor = "guest"
 	api.permit = func(_a: Variant, _f: String) -> bool: return false
 	_check(ed.click(Vector3(80, 0, 80), Vector3.FORWARD) == "", "an actor without the flag places nothing")
@@ -50,3 +51,28 @@ func _run() -> void:
 		printerr("ERROR: %d checks ran, expected %d" % [_passed + _failed, CHECKS])
 		_failed += 1
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _test_fade(ed: GSWorkbenchSpawnEditor) -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	ed.camera = cam
+	var id := str(ed._gizmos.keys()[0])
+	var marker := ed._gizmos[id] as Node3D
+	var tags := marker.find_children("*", "Label3D", true, false)
+	_check(tags.size() == 1 and (tags[0] as Label3D).text.begins_with("Spawn"), "a marker is named")
+	ed.selected = ""
+	cam.position = marker.position + Vector3(0, 0, 10)
+	ed._process(0.0)
+	_check(marker.visible and marker.strength == 1.0, "a near marker is drawn at full strength")
+	cam.position = marker.position + Vector3(0, 0.9, 45)
+	ed._process(0.0)
+	_check(marker.visible and marker.strength > 0.0 and marker.strength < 1.0 and (tags[0] as Label3D).modulate.a < 1.0, "a far marker fades")
+	cam.position = marker.position + Vector3(0, 0, 500)
+	ed._process(0.0)
+	_check(not marker.visible, "and is gone further out")
+	ed.selected = id
+	ed._process(0.0)
+	_check(marker.visible and marker.strength == 1.0, "the selected marker never fades")
+	ed.camera = null
+	cam.free()

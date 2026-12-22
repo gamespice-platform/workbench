@@ -8,7 +8,7 @@ extends Node3D
 const KIND := "spawn"
 const PICK_RADIUS := 1.2
 ## Marker colours, all derived from the Console palette: hues are turned round its accent.
-static var TEAM_COLORS: Array[Color] = [GSUiTheme.CONSOLE_TEXT, GSUiTheme.CONSOLE_DANGER, GSUiTheme.CONSOLE_ACCENT,
+static var TEAM_COLORS: Array[Color] = [_turn(0.38), GSUiTheme.CONSOLE_DANGER, GSUiTheme.CONSOLE_ACCENT,
 	GSUiTheme.CONSOLE_GOOD, _turn(0.57), _turn(0.23), _turn(-0.07), _turn(0.5), GSUiTheme.CONSOLE_TEXT_DIM]
 static var SELECTED_COLOR: Color = _turn(0.59)
 
@@ -21,6 +21,7 @@ const KIND_FLAG := "flag"
 const MAX_TEAMS := 8
 const KIND_WEAPON := "weapon_spawn"
 const KIND_ZONE := "map_zone"
+const Gizmo := preload("gs_workbench_spawn_gizmo.gd")
 
 signal changed(id: String)
 signal selected_changed(id: String)
@@ -66,6 +67,9 @@ var _undo_steps: Array = []
 var _redo_steps: Array = []
 ## How many steps are kept; 0 keeps all.
 var history_limit := 0
+## Markers are drawn at full strength up to this many metres from [member camera] and are gone at [member fade_to]; a [member fade_to] of 0 never fades. The selected marker never fades.
+var fade_from := 30.0
+var fade_to := 60.0
 
 
 ## Loads [param shown], an Array of {id, pos, yaw, team, enabled, weight, tags} (the map's points with overrides applied).
@@ -389,125 +393,110 @@ func _rebuild() -> void:
 
 
 func _gizmo(id: String, e: Dictionary) -> Node3D:
-	var root := Node3D.new()
+	var root := Gizmo.new()
 	root.position = _pos(e)
 	root.rotation.y = float(e.get("yaw", 0.0))
-	var color := _color(e)
 	var sel := id == selected
-	if str(e.get("kind", "")) == KIND_FLAG:
-		_flag_gizmo(root, e, color, sel)
-		return root
-	if profile_kind == KIND_WEAPON:
-		_weapon_gizmo(root, e, color, sel)
-		return root
-	if profile_kind == KIND_ZONE:
-		_zone_gizmo(root, e, sel)
-		return root
-	var body := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.35
-	cyl.bottom_radius = 0.35
-	cyl.height = 1.8
-	body.mesh = cyl
-	body.position.y = 0.9
-	body.material_override = _mat(color, 0.35 if bool(e.get("enabled", true)) else 0.12)
-	root.add_child(body)
-	var arrow := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.18, 0.18, 0.9)
-	arrow.mesh = box
-	arrow.position = Vector3(0, 1.0, -0.6)
-	arrow.material_override = _mat(SELECTED_COLOR if sel else color, 1.0)
-	root.add_child(arrow)
+	var on := 1.0 if bool(e.get("enabled", true)) else 0.35
+	var flag := str(e.get("kind", "")) == KIND_FLAG
+	if flag:
+		_flag_gizmo(root, e, _color(e), on)
+	elif profile_kind == KIND_WEAPON:
+		_weapon_gizmo(root, e, on)
+	elif profile_kind == KIND_ZONE:
+		_zone_gizmo(root, e, sel, on)
+	else:
+		_spawn_gizmo(root, e, _color(e), on)
 	if sel:
-		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.55
-		torus.outer_radius = 0.7
-		ring.mesh = torus
-		ring.position.y = 0.05
-		ring.material_override = _mat(SELECTED_COLOR, 1.0)
-		root.add_child(ring)
+		var radius := 1.95 if flag else maxf(0.7, root.extent.x)
+		root.lines(Gizmo.ring(radius, 0.05), SELECTED_COLOR, 1.0)
+		root.lines(Gizmo.ring(radius + 0.08, 0.05), SELECTED_COLOR, 1.0)
+	_fade(id, root)
 	return root
 
 
-func _flag_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void:
-	var on := 1.0 if bool(e.get("enabled", true)) else 0.3
-	var pole := MeshInstance3D.new()
+## A spawn point: a player-sized outline, an arrow for the way it faces and its team.
+func _spawn_gizmo(root: Gizmo, e: Dictionary, color: Color, on: float) -> void:
+	var shape := Gizmo.ring(0.35, 0.05)
+	shape.append_array(Gizmo.ring(0.35, 1.8))
+	for side: Vector3 in [Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
+		shape.append_array(PackedVector3Array([side + Vector3.UP * 0.05, side + Vector3.UP * 1.8]))
+	var tip := Vector3(0, 1.0, -1.1)
+	for from: Vector3 in [Vector3(0, 1.0, -0.35), Vector3(-0.25, 1.0, -0.75), Vector3(0.25, 1.0, -0.75), Vector3(0, 1.25, -0.75)]:
+		shape.append_array(PackedVector3Array([from, tip]))
+	root.lines(shape, color, on)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.35
+	cyl.bottom_radius = 0.35
+	cyl.height = 1.75
+	root.solid(cyl, Vector3(0, 0.925, 0), color, 0.1 * on)
+	var team := str(e.get("team", ""))
+	_name_tag(root, "Spawn" if team.is_empty() else "Spawn T%s" % team, 2.1, color, on)
+
+
+func _flag_gizmo(root: Gizmo, e: Dictionary, color: Color, on: float) -> void:
+	root.extent = Vector3(1.8, 1.5, 1.8)
+	root.centre = Vector3(0, 1.5, 0)
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.05
 	cyl.bottom_radius = 0.05
 	cyl.height = 3.0
-	pole.mesh = cyl
-	pole.position.y = 1.5
-	pole.material_override = _mat(GSUiTheme.CONSOLE_TEXT, on)
-	root.add_child(pole)
-	var banner := MeshInstance3D.new()
+	root.solid(cyl, Vector3(0, 1.5, 0), color, on)
 	var box := BoxMesh.new()
 	box.size = Vector3(0.05, 0.8, 1.2)
-	banner.mesh = box
-	banner.position = Vector3(0, 2.5, -0.6)
-	banner.material_override = _mat(color, on)
-	root.add_child(banner)
-	var base := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 1.6
-	torus.outer_radius = 1.8
-	base.mesh = torus
-	base.position.y = 0.05
-	base.material_override = _mat(SELECTED_COLOR if sel else color, 1.0)
-	root.add_child(base)
+	root.solid(box, Vector3(0, 2.5, -0.6), color, 0.85 * on)
+	root.lines(Gizmo.ring(1.8, 0.05), color, on)
+	_name_tag(root, "Flag T%s" % str(e.get("team", "")), 3.3, color, on)
 
 
 ## A weapon point: a flat plinth with the weapon's id above it.
-func _weapon_gizmo(root: Node3D, e: Dictionary, color: Color, sel: bool) -> void:
-	var plinth := MeshInstance3D.new()
+func _weapon_gizmo(root: Gizmo, e: Dictionary, on: float) -> void:
+	root.extent = Vector3(0.45, 0.4, 0.3)
+	root.centre = Vector3(0, 0.4, 0)
+	var color := TEAM_COLORS[7]
 	var box := BoxMesh.new()
 	box.size = Vector3(0.9, 0.12, 0.35)
-	plinth.mesh = box
-	plinth.position.y = 0.3
-	plinth.material_override = _mat(SELECTED_COLOR if sel else TEAM_COLORS[7], 0.9 if bool(e.get("enabled", true)) else 0.25)
-	root.add_child(plinth)
-	var label := Label3D.new()
-	label.text = str(e.get("weapon", ""))
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 0.7
-	label.pixel_size = 0.004
-	root.add_child(label)
+	root.solid(box, Vector3(0, 0.3, 0), color, 0.3 * on)
+	root.lines(Gizmo.box_edges(AABB(Vector3(-0.45, 0.24, -0.175), box.size)), color, on)
+	_name_tag(root, str(e.get("weapon", "")), 0.7, color, on)
 
 
-## A zone: a translucent box of its extent with its name above.
-func _zone_gizmo(root: Node3D, e: Dictionary, sel: bool) -> void:
+## A zone: the edges of its extent, a faint fill and its name above.
+func _zone_gizmo(root: Gizmo, e: Dictionary, sel: bool, on: float) -> void:
 	var sz: Array = e.get("size", _vec(place_size))
-	var box := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
-	box.mesh = mesh
-	box.position.y = mesh.size.y / 2.0
-	var on := bool(e.get("enabled", true))
-	box.material_override = _mat(SELECTED_COLOR if sel else TEAM_COLORS[6], 0.3 if on else 0.1)
-	root.add_child(box)
-	var label := Label3D.new()
-	label.text = str(e.get("zone", ""))
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = mesh.size.y + 0.4
-	label.pixel_size = 0.004
-	root.add_child(label)
+	root.extent = mesh.size / 2.0
+	root.centre = Vector3(0, mesh.size.y / 2.0, 0)
+	var color := SELECTED_COLOR if sel else TEAM_COLORS[6]
+	root.solid(mesh, root.centre, color, 0.07 * on)
+	root.lines(Gizmo.box_edges(AABB(root.centre - root.extent, mesh.size)), color, on)
+	_name_tag(root, str(e.get("zone", "")), mesh.size.y + 0.4, color, on)
+
+
+func _name_tag(root: Gizmo, text: String, height: float, color: Color, on: float) -> void:
+	root.name_tag(text if on == 1.0 else "%s (off)" % text, height, color, on)
+
+
+func _process(_delta: float) -> void:
+	if camera == null or not is_visible_in_tree():
+		return
+	for id: String in _gizmos:
+		_fade(id, _gizmos[id] as Gizmo)
+
+
+## The selected marker never fades.
+func _fade(id: String, gizmo: Gizmo) -> void:
+	if camera != null and camera.is_inside_tree():
+		var eye := camera.global_position
+		if is_inside_tree():
+			eye = global_transform.affine_inverse() * eye
+		gizmo.fade(eye, fade_from, 0.0 if id == selected else fade_to)
 
 
 func _color(e: Dictionary) -> Color:
 	var t := str(e.get("team", ""))
 	return TEAM_COLORS[0] if t.is_empty() else TEAM_COLORS[clampi(int(t), 1, TEAM_COLORS.size() - 1)]
-
-
-func _mat(color: Color, alpha: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(color, alpha)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.no_depth_test = true
-	if alpha < 1.0:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return m
 
 
 static func _vec(v: Vector3) -> Array:
