@@ -29,6 +29,7 @@ Spawn authoring is point and click in the game's own view: click to add or selec
 The off-by-default web page edits the same profiles from a browser, on desktop and on a phone:
 
 ![The web page on desktop](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-desktop-dark.png)
+
 ![The web page on a phone](https://raw.githubusercontent.com/gamespice-platform/workbench/main/docs/workbench-phone-light.png)
 
 The screenshots are rendered on a real GPU by `tools/menu_shot.gd`, `tools/panel_shot.gd` and `tools/spawn_shot.gd` and are refreshed whenever the look changes.

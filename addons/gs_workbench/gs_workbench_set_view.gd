@@ -1,10 +1,9 @@
 class_name GSWorkbenchSetView
 extends GSProfileSet
 
-## A second heading over part of a registered set: the ids of [member inner], edited as [member base_kind].
-## For a set that groups several sources under one kind (GameSpice Weapon's weapon group, one member per pack): register the group
-## (scoped `listed: false`) and one view per member, so the overlay lists each pack's profiles under its own heading.
-## [GSWorkbenchApi] keeps a view out of the runtime and turns its kind back into [member base_kind] for every edit.
+## A second heading over part of a registered set: the ids of [member inner], edited as [member base_kind]. For a set grouping several
+## sources under one kind (GameSpice Weapon's group, one per pack): register the group (scoped `listed: false`) and a view per member,
+## so each pack's profiles list under its own heading. [GSWorkbenchApi] keeps views out of the runtime and edits as [member base_kind].
 
 const SEP := "@"
 

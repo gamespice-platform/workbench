@@ -3,11 +3,8 @@ extends GSAdminIdentity
 
 ## Admin-only identity gate for [GSWorkbenchApi]: [GSAdminIdentity] (GameSpice Core) with the `workbench` log channel, the `cvar` and `root` flags by default, and [method attach]. Duck-typed, so GameSpice Auth and GameSpice Console stay optional.
 
-const CHANNEL := "workbench"
-
-
 func _init() -> void:
-	channel = CHANNEL
+	channel = "workbench"
 	flags = PackedStringArray(["cvar", "root"])
 
 
