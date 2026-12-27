@@ -70,7 +70,7 @@ func _ready() -> void:
 	add_child(_timer)
 
 	if _tool == null:
-		_say("Drawing and editing need GameSpice Sim 179 or newer.")
+		_say("Drawing and editing need GameSpice Sim 186 or newer.")
 
 
 ## Asks the server for the graph round the camera, unless a request is still out.
