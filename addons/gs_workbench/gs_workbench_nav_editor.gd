@@ -154,6 +154,7 @@ func select(at: Vector3) -> void:
 	_draw_window()
 
 
+# hot-script: menu the navigation editor and its setup, run on a key or a request
 func selected() -> Vector3:
 	return _selected
 
