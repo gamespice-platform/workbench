@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # GameSpice Workbench design
 
 GameSpice Workbench is the admin live-edit surface on top of `GSProfileRuntime` (GameSpice Core, `docs/profiles.md`). It owns no profile logic: validation, revisions, replication, audit and the save-to-server-tier all stay in the runtime. The workbench moves dictionaries to it and back, and (later) hosts a page and an HTTP endpoint.

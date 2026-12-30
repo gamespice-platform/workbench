@@ -133,6 +133,10 @@ These games vendor this addon:
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
 
+## Documentation
+
+- [`docs/design.md`](docs/design.md): GameSpice Workbench is the admin live-edit surface on top of GSProfileRuntime (GameSpice Core, docs/profiles.md).
+
 ## Status
 
 GameSpice is still a big work in progress and in active development. A lot of it works, but it is not ready yet.
