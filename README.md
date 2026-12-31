@@ -2,6 +2,8 @@
 
 Live-edit profiles on a running game. A JSON API over `GSProfileRuntime`, an in-game window, and an off-by-default loopback web page. Tune values while playing, then export only what you changed.
 
+Requires Godot 4.7+.
+
 This is a GameSpice addon, MIT licensed and built with Claude Code, with a headless test in `examples/workbench_selftest.tscn`. The games in [Zee's Games](https://zeesgames.com) are built on GameSpice addons and run on live servers, and each of them carries this workbench for tuning profiles. Bug reports go to the [issue tracker](https://github.com/gamespice-platform/workbench/issues).
 
 ## What it looks like
@@ -46,7 +48,7 @@ The screenshots are rendered on a real GPU by `tools/menu_shot.gd`, `tools/panel
 
 ## Install / Getting started
 
-1. Get [Godot 4.7](https://godotengine.org/download).
+1. Get [Godot 4.7+](https://godotengine.org/download).
 2. Either use [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap), which clones every project and links the addons, or copy `addons/gs_workbench/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into your project and enable gs-workbench in *Project > Project Settings > Plugins*.
 
 ```bash
