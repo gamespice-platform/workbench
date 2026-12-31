@@ -1,5 +1,5 @@
 class_name GSWorkbenchSpawnEditor
-extends Node3D
+extends GSSimSpawnEditorNode
 
 ## Point-and-click spawn authoring: aim, click to add, select, move, turn, edit, delete. Every edit goes through [GSWorkbenchApi] into the `spawn` profile of [member map_id] and is saved at once.
 ##
@@ -254,25 +254,6 @@ func click(from: Vector3, dir: Vector3) -> String:
 	return add_point(r["position"], yaw, team, place_kind)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if camera == null:
-		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var m := get_viewport().get_visible_rect().size / 2.0 if aim_centre else (event as InputEventMouseButton).position
-		click(camera.project_ray_origin(m), camera.project_ray_normal(m))
-		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and (event as InputEventKey).ctrl_pressed:
-		var code := (event as InputEventKey).keycode
-		if code == KEY_Z and not (event as InputEventKey).shift_pressed:
-			undo()
-		elif code == KEY_Y or code == KEY_Z:
-			redo()
-	elif event is InputEventKey and event.pressed:
-		_tool_key((event as InputEventKey).keycode)
-		if not selected.is_empty():
-			_key((event as InputEventKey).keycode)
-
-
 ## Keys that choose what the next click places: F toggles player spawn and flag stand, 1..8 pick the team, 0 a random spawn.
 func _tool_key(code: Key) -> void:
 	if code == KEY_W and not weapon_ids.is_empty():
@@ -476,13 +457,6 @@ func _zone_gizmo(root: Gizmo, e: Dictionary, sel: bool, on: float) -> void:
 
 func _name_tag(root: Gizmo, text: String, height: float, color: Color, on: float) -> void:
 	root.name_tag(text if on == 1.0 else "%s (off)" % text, height, color, on)
-
-
-func _process(_delta: float) -> void:
-	if camera == null or not is_visible_in_tree():
-		return
-	for id: String in _gizmos:
-		_fade(id, _gizmos[id] as Gizmo)
 
 
 ## The selected marker never fades.

@@ -1,5 +1,5 @@
 class_name GSWorkbenchNavEditor
-extends Node3D
+extends GSSimNavEditorNode
 
 ## A map's navigation graph in the world, and editing it: the points around the camera, their links and marks,
 ## with the same operations as the `nav_*` console commands (gs-npc `GSNpcNavTools`). The graph lives on the
@@ -169,79 +169,6 @@ func toggle(attribute: String) -> void:
 
 	var flags: PackedInt32Array = _tool.call(&"window_flags", _blob)
 	run("unmark" if flags[i] & int(ATTRIBUTES[attribute]) != 0 else "mark", [attribute, _vec(_selected)])
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	var eye := _eye()
-
-	if not editing or eye == null or not is_visible_in_tree():
-		return
-
-	var click := event as InputEventMouseButton
-
-	if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-		var m := get_viewport().get_visible_rect().size / 2.0 if aim_centre else click.position
-		select(pick(eye.project_ray_origin(m), eye.project_ray_normal(m)))
-		get_viewport().set_input_as_handled()
-		return
-
-	var key := event as InputEventKey
-
-	if key != null and key.pressed and not key.echo and _key(key):
-		get_viewport().set_input_as_handled()
-
-
-func _key(key: InputEventKey) -> bool:
-	if key.ctrl_pressed:
-		match key.keycode:
-			KEY_Z:
-				run("undo")
-			KEY_S:
-				run("save")
-			_:
-				return false
-
-		return true
-
-	var m := get_viewport().get_visible_rect().size / 2.0 if aim_centre else get_viewport().get_mouse_position()
-	var eye := _eye()
-	var from := eye.project_ray_origin(m)
-	var dir := eye.project_ray_normal(m)
-
-	match key.keycode:
-		KEY_N:
-			var hit: Dictionary = ray_fn.call(from, dir) if ray_fn.is_valid() else _ray(from, dir)
-
-			if hit.is_empty():
-				_say("Aim at the ground to add a point.")
-			else:
-				run("add", [_vec(hit["position"])])
-				_selected = hit["position"]
-		KEY_C, KEY_V, KEY_P:
-			var other := pick(from, dir)
-			var verb := "connect" if key.keycode == KEY_C else ("disconnect" if key.keycode == KEY_V else "path")
-
-			if _selected == Vector3.INF or other == Vector3.INF:
-				_say("Select a point, then aim at the other one.")
-			else:
-				run(verb, [_vec(_selected), _vec(other)])
-		KEY_X, KEY_DELETE:
-			if _selected == Vector3.INF:
-				_say("Select a point first.")
-			else:
-				run("remove", [_vec(_selected)])
-				_selected = Vector3.INF
-		KEY_K:
-			run("check")
-		_:
-			var n := int(key.keycode) - KEY_1
-
-			if n < 0 or n >= ATTRIBUTES.size():
-				return false
-
-			toggle(ATTRIBUTES.keys()[n])
-
-	return true
 
 
 func _eye() -> Camera3D:
