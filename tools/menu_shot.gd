@@ -11,9 +11,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	DirAccess.make_dir_recursive_absolute(BASE.path_join("addons/gs-npc/npc"))
+	DirAccess.make_dir_recursive_absolute(BASE.path_join("addon/gs-npc/npc"))
 	for n in ["zombie", "ghoul", "skeleton"]:
-		var f := FileAccess.open(BASE.path_join("addons/gs-npc/npc/%s.yml" % n), FileAccess.WRITE)
+		var f := FileAccess.open(BASE.path_join("addon/gs-npc/npc/%s.yml" % n), FileAccess.WRITE)
 		f.store_string("health: 50\nspeed: 2.5\n")
 		f.close()
 	var s := GSProfileSet.create("gs-npc", "mygame", "npc", [

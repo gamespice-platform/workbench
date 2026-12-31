@@ -162,7 +162,7 @@ func _import_all(actor: Variant, files: Dictionary) -> GSResult:  # perf-lint: a
 			continue
 		var target := _target_of(rel)
 		if target.is_empty():
-			total["skipped"].append("%s: not a profile file under cfg/game or cfg/addons" % rel)
+			total["skipped"].append("%s: not a profile file under cfg/game or cfg/addon" % rel)
 			continue
 		var parsed := GSYaml.parse(files[rel], rel)
 		if not parsed.ok:
@@ -270,14 +270,14 @@ func import_source(actor: Variant, source: String) -> GSResult:
 
 
 func _file_for(set: GSProfileSet, id: String) -> String:
-	var tier := "cfg/game/%s" % set.game if set.game != "" else "cfg/addons/%s" % set.addon_name
+	var tier := "cfg/game/%s" % set.game if set.game != "" else "cfg/addon/%s" % set.addon_name
 	return "%s/%s/%s.%s" % [tier, set.rel_path, id, GSProfileSet.EXTENSION]
 
 
 ## {kind, id} for a file path, matched against the registered sets; empty when none fits.
 func _target_of(rel: String) -> Dictionary:
 	var parts := rel.trim_suffix(".yml").split("/")
-	if parts.size() < 4 or parts[0] != "cfg" or (parts[1] != "game" and parts[1] != "addons"):
+	if parts.size() < 4 or parts[0] != "cfg" or (parts[1] != "game" and parts[1] != "addon"):
 		return {}
 	var owner := parts[2]
 	var id := parts[parts.size() - 1]

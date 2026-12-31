@@ -790,7 +790,7 @@ func _test_export() -> void:
 	var api4 := _api()
 	var imp3 := GSWorkbenchExport.new(api4).import_source(a, OUT.path_join("t1"))
 	_check(imp3.ok and imp3.value["applied"] == 2, "import of the folder works")
-	var bad := GSWorkbenchExport.new(_api()).import_files(a, {"cfg/game/mygame/npc/zombie.yml": "health: 99999\n", "cfg/addons/other/npc/x.yml": "health: 1\n"})
+	var bad := GSWorkbenchExport.new(_api()).import_files(a, {"cfg/game/mygame/npc/zombie.yml": "health: 99999\n", "cfg/addon/other/npc/x.yml": "health: 1\n"})
 	_check(bad.ok and bad.value["applied"] == 0 and bad.value["skipped"].size() == 2, "out-of-range values and foreign files are skipped, not applied")
 	var api5 := _api()
 	api5.permit = Callable()
