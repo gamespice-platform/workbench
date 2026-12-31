@@ -1,5 +1,5 @@
 class_name GSWorkbenchHttp
-extends RefCounted
+extends GSSimWorkbenchHttp
 
 ## Mounts a GSWorkbenchApi on a GSHttpServer: bearer-token JSON routes under /api and the static page at /. Off by default.
 
@@ -101,11 +101,6 @@ func start_from_config(cfg: Dictionary) -> GSResult:
 	_load_page()
 	return server.start(int(cfg.get("port", 8790)), bind,
 		str(tls.get("cert", "")) if native else "", str(tls.get("key", "")) if native else "")
-
-
-## Call from the host's _process.
-func poll() -> void:
-	server.poll()
 
 
 func stop() -> void:
