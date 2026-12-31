@@ -446,11 +446,13 @@ func _test_scope() -> void:
 ## A set grouping two packs under one kind, like GameSpice Weapon's GSWeaponProfileGroup.
 class FakeGroup extends GSProfileSet:
 	var members: Array[GSProfileSet] = []
+	@warning_ignore("native_method_override")
 	func list_ids() -> PackedStringArray:
 		var out := PackedStringArray()
 		for m in members:
 			out.append_array(m.list_ids())
 		return out
+	@warning_ignore("native_method_override")
 	func has_id(id: String) -> bool:
 		return _owner(id) != null
 	func load_profile(id: String) -> GSResult:
