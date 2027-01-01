@@ -112,7 +112,7 @@ addons/gs_workbench/gs_workbench_scope.gd::tag::untyped_array	1
 addons/gs_workbench/gs_workbench_set_view.gd::make::string_build	1
 addons/gs_workbench/gs_workbench_set_view.gd::runtime_paths::untyped_array	1
 addons/gs_workbench/gs_workbench_set_view.gd::set_runtime::untyped_array	1
-addons/gs_workbench/gs_workbench_style.gd::apply::dynamic_call	18
+addons/gs_workbench/gs_workbench_style.gd::apply::dynamic_call	2
 addons/gs_workbench/gs_workbench_style.gd::card::dynamic_call	2
 addons/gs_workbench/gs_workbench_wearable_form.gd::_options::untyped_array	1
 addons/gs_workbench/gs_workbench_wearable_form.gd::params::alloc	1

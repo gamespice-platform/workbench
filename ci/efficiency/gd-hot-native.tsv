@@ -45,7 +45,6 @@ addons/gs_workbench/gs_workbench_http.gd::_unauthorized::hot_gdscript	3
 addons/gs_workbench/gs_workbench_http.gd::locked_addresses::hot_gdscript	6
 addons/gs_workbench/gs_workbench_http.gd::mount_extension::hot_gdscript	9
 addons/gs_workbench/gs_workbench_http.gd::page_ids::hot_gdscript	1
-addons/gs_workbench/gs_workbench_http.gd::poll::hot_gdscript	1
 addons/gs_workbench/gs_workbench_http.gd::read_config::hot_gdscript	7
 addons/gs_workbench/gs_workbench_http.gd::unregister_page::hot_gdscript	1
 addons/gs_workbench/gs_workbench_overlay.gd::_add_mode_tab::hot_gdscript	6
@@ -96,7 +95,6 @@ addons/gs_workbench/gs_workbench_spawn_editor.gd::_flag_gizmo::hot_gdscript	12
 addons/gs_workbench/gs_workbench_spawn_editor.gd::_gizmo::hot_gdscript	20
 addons/gs_workbench/gs_workbench_spawn_editor.gd::_name_tag::hot_gdscript	1
 addons/gs_workbench/gs_workbench_spawn_editor.gd::_pos::hot_gdscript	2
-addons/gs_workbench/gs_workbench_spawn_editor.gd::_process::hot_gdscript	4
 addons/gs_workbench/gs_workbench_spawn_editor.gd::_rebuild::hot_gdscript	8
 addons/gs_workbench/gs_workbench_spawn_editor.gd::_spawn_gizmo::hot_gdscript	15
 addons/gs_workbench/gs_workbench_spawn_editor.gd::_step::hot_gdscript	18
