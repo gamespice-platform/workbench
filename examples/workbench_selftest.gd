@@ -48,8 +48,8 @@ func _ready() -> void:
 
 func _api() -> GSWorkbenchApi:
 	_clean()
-	_w("addons/gs-npc/npc/zombie.yml", "health: 50\nspeed: 2.5\n")
-	_w("addons/gs-npc/npc/ghoul.yml", "health: 20\n")
+	_w("addon/gs-npc/npc/zombie.yml", "health: 50\nspeed: 2.5\n")
+	_w("addon/gs-npc/npc/ghoul.yml", "health: 20\n")
 	var s := GSProfileSet.create("gs-npc", "mygame", "npc", [
 		GSProfileSet.field("health", "int", 100, {"min": 1, "max": 1000}),
 		GSProfileSet.field("speed", "float", 3.0, {"min": 0.0, "max": 50.0}),
@@ -387,7 +387,7 @@ func _test_add_delete() -> void:
 func _test_schema_field() -> void:
 	_section("a schema field shows in the editor form with its range, unwired")
 	_clean()
-	_w("addons/gs-weapon/weapon/pistol.yml", "")
+	_w("addon/gs-weapon/weapon/pistol.yml", "")
 	var s := GSProfileSet.create("gs-weapon", "mygame", "weapon", [
 		GSProfileSet.field("crosshair_scale", "float", 0.0, {"min": 0.0, "max": 4.0}),
 	])
@@ -475,9 +475,9 @@ class FakeGroup extends GSProfileSet:
 func _test_views() -> void:
 	_section("per-pack views over a grouped kind")
 	_clean()
-	_w("addons/pack-a/gun/pistol.yml", "damage: 10\n")
-	_w("addons/pack-a/gun/rifle.yml", "damage: 30\n")
-	_w("addons/pack-b/gun/bow.yml", "damage: 25\n")
+	_w("addon/pack-a/gun/pistol.yml", "damage: 10\n")
+	_w("addon/pack-a/gun/rifle.yml", "damage: 30\n")
+	_w("addon/pack-b/gun/bow.yml", "damage: 25\n")
 	var schema := [GSProfileSet.field("damage", "int", 1, {"min": 0, "max": 500})]
 	var group := FakeGroup.new()
 	group.game = "mygame"
