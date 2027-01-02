@@ -4,7 +4,7 @@ extends Node
 ## Run: godot --headless --path . res://examples/workbench_selftest.tscn
 
 const SECTIONS := 20
-const CHECKS := 195
+const CHECKS := 200
 const BASE := "user://workbench_selftest"
 const OUT := "user://workbench_selftest_out"
 
@@ -688,7 +688,7 @@ func _test_changes() -> void:
 	_check(api.handle(a, {"op": "changes", "kind": "npc", "id": "zombie"}).value["profiles"].is_empty(), "set back drops out")
 	_check(api.handle("nobody", {"op": "changes"}).error.code == GSError.CODE_FORBIDDEN, "needs the read flag")
 	_check(GSWorkbenchApi.to_reply(api.handle(a, {"op": "changes"}))["ok"] == true, "wire reply is ok")
-
+	WorkbenchKindFlagChecks.run(self, api, a)
 
 func _section(title: String) -> void:
 	_section_count += 1
