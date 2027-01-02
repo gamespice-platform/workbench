@@ -32,7 +32,7 @@ func _ready() -> void:
 	_test_schema_field()
 	_test_spawn_editor()
 	_test_flag_placement()
-	_test_write_rate_limit()
+	WorkbenchRateLimitChecks.run(self)
 	_test_changes()
 	_test_scope()
 	_test_views()
@@ -650,25 +650,6 @@ func _test_flag_placement() -> void:
 	api.permit = func(_a: Variant, _f: String) -> bool: return false
 	_check(plain.add_flag(Vector3.ONE, 1) == "", "an actor without the flag places nothing")
 	_check(GSWorkbenchSpawnEditor.TEAM_COLORS.size() > 8, "every team has a colour")
-
-
-func _test_write_rate_limit() -> void:
-	_section("writes are rate limited per actor")
-	var api := _api()
-	var t := [0.0]
-	api.clock = func() -> float: return t[0]
-	api.write_limit = 3
-	api.write_window_sec = 10.0
-	var a := GSWorkbenchApi.TOKEN_ACTOR
-	var ok := 0
-	for i in 3:
-		ok += 1 if api.handle(a, _req("set", "npc", "zombie", "health", 100 + i)).ok else 0
-	_check(ok == 3, "writes up to the limit pass")
-	_check(_code(api.handle(a, _req("set", "npc", "zombie", "health", 9))) == "rate_limited", "the next write is refused as rate_limited")
-	_check(api.handle(a, _req("get")).value["values"]["health"] == 102, "a refused write changed nothing, and reads are not counted")
-	_check(api.handle("mod", _req("set", "npc", "zombie", "health", 5)).ok, "another actor has its own budget")
-	t[0] = 10.5
-	_check(api.handle(a, _req("set", "npc", "zombie", "health", 7)).ok, "the window slides and writes pass again")
 
 
 func _test_changes() -> void:
