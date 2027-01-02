@@ -79,7 +79,7 @@ func _test_theme_tokens() -> void:
 func _test_server_view() -> void:
 	_section("server pages: settings, actions and what stays visible")
 	_clean()
-	_w("addons/gs-npc/server_rules/server.yml", "score_limit: 30\nfriendly_fire: false\n")
+	_w("addon/gs-npc/server_rules/server.yml", "score_limit: 30\nfriendly_fire: false\n")
 	var rules := GSProfileSet.create("gs-npc", "mygame", "server_rules", [
 		GSProfileSet.field("score_limit", "int", 10, {"min": 1, "max": 100}),
 		GSProfileSet.field("friendly_fire", "bool", false),
