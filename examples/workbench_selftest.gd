@@ -4,7 +4,7 @@ extends Node
 ## Run: godot --headless --path . res://examples/workbench_selftest.tscn
 
 const SECTIONS := 20
-const CHECKS := 195
+const CHECKS := 200
 const BASE := "user://workbench_selftest"
 const OUT := "user://workbench_selftest_out"
 
@@ -686,6 +686,14 @@ func _test_changes() -> void:
 	_check(api.handle(a, {"op": "changes", "kind": "npc", "id": "zombie"}).value["profiles"].is_empty(), "set back drops out")
 	_check(api.handle("nobody", {"op": "changes"}).error.code == GSError.CODE_FORBIDDEN, "needs the read flag")
 	_check(GSWorkbenchApi.to_reply(api.handle(a, {"op": "changes"}))["ok"] == true, "wire reply is ok")
+	api.handle(a, _req("set", "npc", "zombie", "health", 300))
+	api.kind_flags = {"npc": "root"}
+	_check(api.handle("mod", {"op": "changes"}).value["profiles"].is_empty(), "a gated kind's changes are left out without its flag")
+	_check(not api.handle(a, {"op": "changes"}).value["profiles"].is_empty(), "a holder of the flag still sees them")
+	_check(_code(api.handle("mod", _req("get"))) == GSError.CODE_FORBIDDEN, "get of a gated kind needs its flag")
+	api.permit = func(actor: Variant, flag: String) -> bool: return actor == "editor" and flag != "root"
+	_check(_code(api.handle("editor", _req("set", "npc", "zombie", "health", 200))) == GSError.CODE_FORBIDDEN, "set of a gated kind needs its flag")
+	_check(api.handle(a, _req("get")).value["values"]["health"] == 300, "the refused set changed nothing")
 
 
 func _section(title: String) -> void:

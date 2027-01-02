@@ -11,6 +11,8 @@ const OP_CHANGES := "changes"
 
 ## Flag a caller needs for list and get; edits use the runtime's own edit_flag and save_flag.
 var read_flag := "cvar"
+## Kind -> a flag its values need on top of the op's own, on every transport: get, changes and every write. Listing stays open.
+var kind_flags: Dictionary = {}
 ## Flags the admin token holds; the token is a full admin by default.
 var token_flags := PackedStringArray(["cvar", "root"])
 ## Optional Callable(token) -> actor or null, for GameSpice Auth style identities (duck-typed).
@@ -87,14 +89,20 @@ func handle(actor: Variant, req: Dictionary) -> GSResult:
 		if not _permit(actor, read_flag):
 			return GSResult.fail(GSError.CODE_FORBIDDEN, "reading profiles needs '%s'" % read_flag)
 		if op == OP_CHANGES:
-			return _read_changes(req)
-		return _read_list(req) if op == OP_LIST else _read_get(req)
+			return _read_changes(actor, req)
+		if op == OP_LIST:
+			return _read_list(req)
+		var refused := _refuse_kind(actor, str(req.get("kind", "")))
+		return refused if refused != null else _read_get(req)
 	for k in ["kind", "id", "key"]:
 		if req.has(k) and not (req[k] is String):
 			return GSResult.fail(GSError.CODE_INVALID, "'%s' must be a string" % k)
 	if write_limit > 0 and not _take_write_slot(actor):
 		GSLog.warn(CHANNEL, "workbench write rate limited", {"actor": str(actor)})
 		return GSResult.fail(GSError.CODE_RATE_LIMITED, "too many writes; wait %d s" % ceili(write_window_sec))
+	var gated := _refuse_kind(actor, str(req.get("kind", "")))
+	if gated != null:
+		return gated
 	if _views.has(str(req.get("kind", ""))):
 		req = req.duplicate()
 		req["kind"] = _views[req["kind"]]
@@ -230,6 +238,15 @@ func _permit(actor: Variant, flag: String) -> bool:
 	return _inner_permit.is_valid() and bool(_inner_permit.call(actor, flag))
 
 
+## The refusal when [param kind] (or the kind it views) needs a flag [param actor] lacks; null when allowed.
+func _refuse_kind(actor: Variant, kind: String) -> GSResult:
+	for k: Variant in [kind, _views.get(kind, kind)]:
+		var flag := str(kind_flags.get(k, ""))
+		if not flag.is_empty() and not _permit(actor, flag):
+			return GSResult.fail(GSError.CODE_FORBIDDEN, "'%s' needs '%s'" % [kind, flag])
+	return null
+
+
 func _read_list(req: Dictionary) -> GSResult:
 	var kind := str(req.get("kind", ""))
 	if kind.is_empty():
@@ -243,13 +260,15 @@ func _read_list(req: Dictionary) -> GSResult:
 
 
 ## Keys edited this session whose value now differs from the shipped one: {profiles: [{kind, id, changes: [{path, before, now}]}]}.
-func _read_changes(req: Dictionary) -> GSResult:
+func _read_changes(actor: Variant, req: Dictionary) -> GSResult:
 	var kind := str(req.get("kind", ""))
 	var id := str(req.get("id", ""))
 	var profiles: Array = []
 	for bkey in _baseline:
 		var parts := String(bkey).split("/", true, 1)
 		if (not kind.is_empty() and parts[0] != kind) or (not id.is_empty() and parts[1] != id):
+			continue
+		if _refuse_kind(actor, parts[0]) != null:
 			continue
 		var changes: Array = []
 		for path in _baseline[bkey]:
